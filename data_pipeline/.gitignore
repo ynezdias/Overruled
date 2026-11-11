@@ -1,0 +1,11 @@
+# downloaded / generated data (rebuild with ./run_all.sh)
+data/
+*.csv
+
+*.zip
+step1_log.txt
+# python
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
