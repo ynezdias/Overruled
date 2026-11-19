@@ -45,6 +45,34 @@ if os.path.exists("data/scdb_cites.csv"):   # extra U.S. numbers for cases we go
             if isinstance(c, str) and c:
                 cite_to_case.setdefault(norm(c), r.case_id)
 
+# ---------- short cites: "Grady, 495 U. S., at 526" -> look up by volume + first word of the case name ----------
+by_volume = {}
+for cid, name, cite in ops[["case_id", "case_name", "cite"]].drop_duplicates("case_id").itertuples(index=False):
+    m = re.match(r"(\d{1,3})\s+U\.\s?S\.", str(cite))
+    if m:
+        by_volume.setdefault(m.group(1), []).append((cid, str(name)))
+if os.path.exists("data/scdb_cites.csv"):
+    for r in pd.read_csv("data/scdb_cites.csv", sep="|", dtype=str).itertuples():
+        m = re.match(r"(\d{1,3})\s+U\.\s?S\.", str(r.usCite))
+        if m:
+            nm = ops.loc[ops["case_id"] == r.case_id, "case_name"]
+            if len(nm):
+                by_volume.setdefault(m.group(1), []).append((r.case_id, str(nm.iloc[0])))
+SHORT = re.compile(r"([A-Z][A-Za-z’'\-]+)(?: v\. [A-Za-z’'\-]+)?,\s+(\d{1,3})\s+U\.\s?S\.,?\s+at\s+\d")
+
+
+def short_cite_case(window):
+    """'... Grady, 495 U. S., at 526' -> our case_id for Grady v. Corbin, or None"""
+    hits = list(SHORT.finditer(window))
+    if not hits:
+        return None, None
+    name, vol = hits[-1].group(1), hits[-1].group(2)
+    for cid, full in by_volume.get(vol, []):
+        if full.lower().startswith(name.lower()) or f" {name.lower()} " in f" {full.lower()} ":
+            return cid, f"{name}, {vol} U. S."
+    return None, None
+
+
 # ---------- find "(Name, J., dissenting)" in majority opinions ----------
 DISSENT_TAG = re.compile(r"\(\s*([A-Z][A-Za-z’'\-]+),\s*(?:C\.\s*)?J\.\s*,\s*dissenting(?: in part)?\s*\)")
 CITE = re.compile(r"(\d{1,3})\s+(U\.\s?S\.|S\.\s?Ct\.)\s+(\d{1,4})")
@@ -54,22 +82,47 @@ DISAGREE = re.compile(r"\b(unpersuasive|we disagree|we reject|rejected the|mista
 
 majorities = ops[ops["kind"] == "majority"]
 hits = []
+ORDER = re.compile(r"certiorari denied|petition for (?:a )?writ of certiorari .{0,40}denied|motion .{0,60}denied", re.I)
+
+
+def quote_at(t, start, end):
+    """the sentence(s) around one citation, ending right after the '(X, J., dissenting)' tag"""
+    w = t[max(0, start - 380): end]
+    m = re.search(r"(?<=[.;:?”\"]) (?=[A-Z“\"])", w[:200])   # begin at a sentence start if one is near
+    if m:
+        w = w[m.end():]
+    return ("… " if start - 380 > 0 and not m else "") + re.sub(r"\s+", " ", w).strip()
+
+
 for r in majorities.itertuples():
     t = r.text
+    # skip short orders (e.g. "Certiorari denied. Mr. Justice Douglas would grant...")
+    if len(t) < 3000 or ORDER.search(t[:600]):
+        continue
     for m in DISSENT_TAG.finditer(t):
         window = t[max(0, m.start() - 160): m.start()]
         cites = list(CITE.finditer(window))
-        if not cites:
-            continue           # e.g. "supra" short cites; skipped for now
-        c = cites[-1]
-        cited = f"{c.group(1)} {c.group(2)} {c.group(3)}"
+        short_case, cited = None, None
+        if cites:
+            c = cites[-1]
+            # a short cite closer to the tag than the last full cite wins ("…, 495 U. S., at 526 (Scalia, J., dissenting)")
+            sc_case, sc_label = short_cite_case(window[c.end():])
+            if sc_case:
+                short_case, cited = sc_case, sc_label
+            else:
+                cited = f"{c.group(1)} {c.group(2)} {c.group(3)}"
+        else:
+            short_case, cited = short_cite_case(window)
+            if not short_case:
+                continue       # e.g. "supra" cites without a volume; skipped for now
         ctx = t[max(0, m.start() - 400): m.end() + 200]
         hits.append({
             "citing_case": r.case_id, "citing_name": r.case_name, "citing_year": r.year,
-            "cited_cite": cited, "cited_case": cite_to_case.get(norm(cited)),
+            "cited_cite": cited, "cited_case": short_case or cite_to_case.get(norm(cited)),
             "dissent_author": m.group(1).replace("’", "'"),
             "agree_cue": bool(AGREE.search(ctx)), "disagree_cue": bool(DISAGREE.search(ctx)),
             "context": re.sub(r"\s+", " ", ctx),
+            "quote": quote_at(t, m.start(), m.end()),
         })
 hits = pd.DataFrame(hits)
 print(f"\nMajority citations to a dissent: {len(hits):,}")

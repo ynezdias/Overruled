@@ -1,0 +1,105 @@
+"""
+The agent's tools. Everything here works on OUR data only:
+  data/search_index.json  - every dissent 1955-2020 with its key terms + a short excerpt
+  data/explorer_data.json - the dissents later cited by a majority, with the quotes
+
+No model is involved in this file, so every number the agent reports comes from here.
+"""
+import json
+import re
+from pathlib import Path
+from statistics import median
+
+DATA = Path(__file__).resolve().parent.parent / "data"
+
+_index = json.loads((DATA / "search_index.json").read_text())
+IDF = _index["idf"]
+DOCS = _index["docs"]          # k=id, c=case, y=year, a=author, v=vindicated, g=gap, f=first cited, n=#cites, t=terms, x=excerpt
+QUOTES = {v["id"]: v for v in json.loads((DATA / "explorer_data.json").read_text())["vind"]}
+_ci = DATA / "case_info.json"      # {case_id: {"q": question decided, "h": holding}} quoted from majority opinions
+CASE_INFO = json.loads(_ci.read_text()) if _ci.exists() else {}
+
+_old = [d for d in DOCS if d["y"] < 2000]
+BASE_RATE = sum(d["v"] for d in _old) / len(_old)   # share of pre-2000 dissents later cited by a majority
+
+STOP = set("""a an the and or but if of to in on at by for with from is are was were be been can could would should will
+do does did my me i we our you your they them it its that this these those what which who when where how why about into
+than then there here not no yes any some all just also get got have has had make made both same someone something""".split())
+
+# everyday words -> the terms courts use (used when the model is not available)
+LEGAL = [
+    (r"same crime|twice|again for|second prosecution|both prosecute|tried again", ["double jeopardy", "jeopardy", "separate sovereigns", "successive prosecution", "same offense"]),
+    (r"warrant|search|police|phone|home|car|privacy", ["fourth amendment", "probable cause", "unreasonable searches", "warrantless search", "exclusionary rule", "expectation privacy"]),
+    (r"death penalty|execut|capital", ["death penalty", "capital punishment", "cruel unusual", "eighth amendment", "death sentence"]),
+    (r"teen|juvenile|under 18|under eighteen|youth", ["juvenile", "juveniles", "juvenile offenders", "minors", "under 18", "youth"]),
+    (r"cruel|punish|sentence|prison", ["cruel unusual", "eighth amendment", "punishment", "sentencing"]),
+    (r"race|racial|minority|affirmative|diversity", ["equal protection", "racial classifications", "strict scrutiny", "affirmative action", "race-conscious"]),
+    (r"jury|unanimous|verdict", ["jury trial", "unanimous verdict", "sixth amendment", "unanimity"]),
+    (r"lawyer|attorney|counsel", ["right counsel", "sixth amendment", "assistance counsel"]),
+    (r"speech|protest|press|newspaper|flag|offensive|video game|games", ["first amendment", "free speech", "freedom speech", "content-based"]),
+    (r"religio|church|prayer|god", ["establishment clause", "free exercise", "religion"]),
+    (r"vote|voting|election|district", ["voting rights", "apportionment", "equal protection", "political question"]),
+    (r"gun|firearm|weapon", ["second amendment", "firearms", "bear arms"]),
+    (r"abortion|pregnan", ["abortion", "privacy", "due process"]),
+    (r"marri|gay|same-sex", ["marriage", "due process", "equal protection", "fundamental right"]),
+    (r"silent|confess|interrogat|miranda", ["self-incrimination", "miranda", "custodial interrogation", "fifth amendment"]),
+    (r"immigra|deport|alien", ["deportation", "aliens", "immigration", "removal"]),
+    (r"employ|fired|job|workplace|discriminat", ["title vii", "employment discrimination", "discrimination"]),
+    (r"agency|regulat|deference", ["agency interpretation", "deference", "administrative", "statutory interpretation"]),
+]
+LEGAL_TERMS = {t for _, ts in LEGAL for t in ts}
+
+
+def plain_terms(text: str) -> list[str]:
+    """Search terms from the user's own words, plus legal terms for common everyday phrases."""
+    low = text.lower()
+    words = [w for w in re.findall(r"[a-z][a-z'-]{2,}", low) if w not in STOP]
+    pairs = [a + " " + b for a, b in zip(words, words[1:])]
+    extra = [t for pat, ts in LEGAL if re.search(pat, low) for t in ts]
+    return list(dict.fromkeys(extra + words + pairs))
+
+
+def search_dissents(terms: list[str], top_n: int = 20) -> list[dict]:
+    """Tool: find the past dissents most similar to a set of legal terms (TF-IDF overlap)."""
+    q: dict[str, float] = {}
+    for t in terms:
+        t = re.sub(r"[^a-z' -]", "", str(t).lower()).strip()
+        if not t:
+            continue
+        q[t] = max(q.get(t, 0), 2.2 if t in LEGAL_TERMS else 1.6)          # the phrase itself counts most
+        for w in t.split():
+            if len(w) > 3 and w not in STOP:
+                q[w] = max(q.get(w, 0), 0.6)
+    scored = []
+    for d in DOCS:
+        hit = [k for k in q if k in d["t"]]
+        if hit:
+            s = sum(d["t"][k] * IDF.get(k, 1) * q[k] for k in hit)
+            scored.append((s, d, hit))
+    scored.sort(key=lambda x: -x[0])
+    return [{"key": d["k"], "case": d["c"], "year": d["y"], "author": d["a"], "vindicated": bool(d["v"]),
+             "years_to_vindication": d["g"], "first_cited": d["f"], "n_majority_cites": d["n"],
+             "matched_terms": hit[:8], "score": round(s, 2),
+             "question": CASE_INFO.get(d["k"].split("#")[0], {}).get("q", ""),
+             "holding": CASE_INFO.get(d["k"].split("#")[0], {}).get("h", ""),
+             "dissent_excerpt": d["x"]} for s, d, hit in scored[:top_n]]
+
+
+def vindication_stats(hits: list[dict]) -> dict:
+    """Tool: how often dissents like these were later cited by a majority, and how long it took."""
+    won = [h for h in hits if h["vindicated"]]
+    gaps = [h["years_to_vindication"] for h in won if h["years_to_vindication"] is not None]
+    old = [h for h in hits if h["year"] < 2000]
+    return {
+        "n_similar": len(hits),
+        "n_vindicated": len(won),
+        "rate": round(len(won) / len(hits), 3) if hits else 0.0,
+        "rate_pre2000_similar": round(sum(h["vindicated"] for h in old) / len(old), 3) if old else None,
+        "base_rate_pre2000": round(BASE_RATE, 3),
+        "median_years_to_vindication": median(gaps) if gaps else None,
+        "vindicated_examples": [
+            {"case": h["case"], "year": h["year"], "author": h["author"], "years_later": h["years_to_vindication"],
+             "cited_in": (QUOTES.get(h["key"], {}).get("cites") or [{}])[0].get("case")}
+            for h in sorted(won, key=lambda h: h["years_to_vindication"] or 99)[:4]
+        ],
+    }

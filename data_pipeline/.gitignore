@@ -9,3 +9,7 @@ step1_log.txt
 __pycache__/
 *.pyc
 .DS_Store
+
+# the labeling sample is small and shared, keep it in git
+!labeling/
+!labeling/*.csv
