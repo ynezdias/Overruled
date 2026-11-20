@@ -1,0 +1,10 @@
+# on top of data_pipeline/requirements.txt
+pandas
+numpy
+scipy
+scikit-learn
+requests
+openpyxl
+pytest
+# optional, for the dense retrieval system (pulls in PyTorch, ~1 GB)
+# sentence-transformers
