@@ -3,7 +3,9 @@
 Owner: Ynez. Vote prediction (Tool B), treatment classification and the vindication
 score (Tool D), and the evaluation of retrieval.
 
-Everything reads the data built by `data_pipeline/run_all.sh` (in `data_pipeline/data/`;
+**For setup, data and which commands are safe before labeling is done, see the [main README](../README.md).**
+
+Everything reads the shared data (get the big files with `python get_data.py`; in `data_pipeline/data/`;
 set `OVERRULED_DATA` to use another folder). Outputs go to `ml/outputs/` (not in git).
 
 ## Setup

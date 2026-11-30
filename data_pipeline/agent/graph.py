@@ -3,7 +3,7 @@ The Overruled, Eventually agent, as a LangGraph graph:
 
     read_case  ->  search  ->  check_treatment  ->  check_vindication  ->  explain
 
-- read_case / explain use an open-source model running in Ollama (default: qwen2.5:7b).
+- read_case / explain (rewording quotes only) use an open-source model running in Ollama (default: qwen2.5:7b).
 - search / check_vindication are our data tools (data_tools.py).
 - check_treatment adds Tool D's saved labels (cited, rejected, relied on, adopted...). Most are AI-made.
 - If Ollama isn't running, the agent still works: it matches the user's words and writes a plain summary.
@@ -149,40 +149,43 @@ def _treatment_sentence(h: dict) -> str:
 
 
 def explain(state: State) -> State:
-    """The model only says what the cases were about. Code writes everything about treatment."""
+    """The model only rewords lines quoted from majority opinions.
+
+    Code adds each case name and writes everything about treatment, so the model can't
+    mix up cases or change a label. The quoted lines are picked by simple rules
+    (export_case_info.py) and may not be a case's main point, so we never say they are.
+    """
     base = _plain_summary(state)
     if not state["hits"]:
         return {"summary": base, "steps": state["steps"] + ["No matching dissents to explain"]}
     top = state["hits"][:4]
     base += " " + " ".join(_treatment_sentence(h) for h in top)
-    # The user's question is left out on purpose: the model used it to make up what a case was about.
-    cases = {}
+    # The user's question and the case names are left out on purpose, so the model can't use them to make things up.
+    quotes = {}
     for h in top:
-        c = {"case": h["case"], "year": h["year"]}
-        if h["question"]:
-            c["question_the_court_decided"] = h["question"]
-        if h["holding"]:
-            c["what_the_court_held"] = h["holding"]
-        if len(c) > 2:
-            cases[h["key"].split("#")[0]] = c          # one entry per case, even with several dissents
-    if not state.get("model_used") or not cases:
-        return {"summary": base, "steps": state["steps"] + ["Wrote a summary from the data, without the model"]}
-    prompt = f"""You explain Supreme Court cases to a non-lawyer.
-Write one short sentence per case, using ONLY the facts below.
-Rules:
-- Say what each case was about using only its "question_the_court_decided" or "what_the_court_held" text.
-- Never say what a court "usually" does, never generalize, never guess an outcome that is not written in the facts.
-- Do not mention dissents or later cases, and do not predict who will win any case.
+        quote = h["holding"] or h["question"]
+        if quote:
+            quotes.setdefault(h["key"].split("#")[0], (f"{h['case']} ({h['year']})", quote))   # once per case
+    without = {"summary": base, "steps": state["steps"] + ["Wrote a summary from the data, without the model"]}
+    if not state.get("model_used") or not quotes:
+        return without
+    numbered = {str(n): v for n, v in enumerate(quotes.values(), 1)}
+    prompt = f"""Reword each quote from a U.S. Supreme Court opinion in plain words for a non-lawyer.
+Reply with only a JSON object that has the same keys. Each value is one short sentence.
+Use ONLY the words in that quote. Do not add facts, case names or outcomes, and do not say the quote is the main point of a case.
 
-Facts (JSON): {json.dumps(list(cases.values()))}"""
+Quotes (JSON): {json.dumps({n: quote for n, (_, quote) in numbered.items()})}"""
     try:
-        text = ask_model(prompt).strip()
-        if not text:
-            raise ValueError("empty answer")
-        return {"explanation": text, "summary": f"{text}\n\n{base}",
-                "steps": state["steps"] + [f"{OLLAMA_MODEL} explained the cases; the treatment results come straight from Tool D"]}
+        out = json.loads(ask_model(prompt, want_json=True))
+        lines = [f"{name}, a line from the majority opinion, in plain words: {out[n].strip()}"
+                 for n, (name, _) in numbered.items() if isinstance(out.get(n), str) and out[n].strip()]
     except Exception:
-        return {"summary": base, "steps": state["steps"] + ["Wrote a summary from the data, without the model"]}
+        return without
+    if not lines:
+        return without
+    text = "\n".join(lines)
+    return {"explanation": text, "summary": f"{text}\n\n{base}",
+            "steps": state["steps"] + [f"{OLLAMA_MODEL} reworded the quotes; the treatment results come straight from Tool D"]}
 
 
 # ---------------- graph ----------------

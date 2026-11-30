@@ -58,12 +58,25 @@ def explain_with(monkeypatch, reply, described=()):
     return prompts, state["summary"]
 
 
-def test_model_never_sees_treatments_or_the_question(monkeypatch):
-    prompts, _ = explain_with(monkeypatch, "About notice.", described=["a#1"])
-    facts = json.loads(prompts[0].split("Facts (JSON): ")[1])
-    assert facts == [{"case": "Rejected v. State", "year": 1970,
-                      "question_the_court_decided": "Whether the notice was late."}]
-    assert "SECRET QUESTION" not in prompts[0] and "Later v." not in prompts[0]
+def test_model_only_sees_the_quotes(monkeypatch):
+    prompts, _ = explain_with(monkeypatch, '{"1": "Was the notice late?"}', described=["a#1"])
+    assert json.loads(prompts[0].split("Quotes (JSON): ")[1]) == {"1": "Whether the notice was late."}
+    for hidden in ("SECRET QUESTION", "Later v.", "Rejected v. State"):
+        assert hidden not in prompts[0]
+
+
+def test_code_names_the_case_for_each_quote(monkeypatch):
+    _, summary = explain_with(monkeypatch, '{"1": "Second.", "9": "EXTRA", "2": "First."}', described=["a#1", "b#1"])
+    assert summary.splitlines()[:2] == [
+        "Rejected v. State (1970), a line from the majority opinion, in plain words: Second.",
+        "Prose v. State (1975), a line from the majority opinion, in plain words: First."]
+    assert "EXTRA" not in summary
+
+
+def test_bad_model_replies_fall_back_to_the_data(monkeypatch):
+    for bad in ("not json", "[]", "{}", '{"1": 5}', '{"1": " "}', ""):
+        _, summary = explain_with(monkeypatch, bad, described=["a#1"])
+        assert summary.startswith("The closest past dissents are"), bad
 
 
 def test_model_is_not_called_without_case_descriptions(monkeypatch):
@@ -72,7 +85,7 @@ def test_model_is_not_called_without_case_descriptions(monkeypatch):
 
 
 def test_treatment_sentences_do_not_depend_on_the_model(monkeypatch):
-    for reply in ("About notice.", ""):
+    for reply in ('{"1": "About notice."}', ""):
         _, summary = explain_with(monkeypatch, reply, described=["a#1"])
         assert "Rejected v. State (1970): cited only to reject it, in Later v. One (1980; AI label)." in summary
         assert "Prose v. State (1975): adopted, in Later v. Two (2003; AI label)." in summary

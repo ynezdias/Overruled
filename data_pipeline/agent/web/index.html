@@ -441,7 +441,7 @@ function answerCard(c){
   const parts = Object.keys(LABELS).filter(count).map(l => `<b>${count(l)}</b> ${LABELS[l].txt.toLowerCase()}`);
   const best = c.hits.filter(h => groupOf(h.t) === 'agree').sort((a, b) => rank(b.t.label) - rank(a.t.label))[0];
   div.innerHTML = `
-    ${c.parsed.fallback ? '' : `<span class="tag ai">Agent's reading · AI-written, check the cases</span><div class="issue">${esc(c.parsed.issue)}</div>${c.parsed.explanation ? `<p style="margin-top:8px">${esc(c.parsed.explanation)}</p>` : ''}<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">`}
+    ${c.parsed.fallback ? '' : `<span class="tag ai">Agent's reading · AI-written, check the cases</span><div class="issue">${esc(c.parsed.issue)}</div>${c.parsed.explanation ? `<p style="margin-top:8px;white-space:pre-line">${esc(c.parsed.explanation)}</p>` : ''}<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">`}
     <span class="tag data">From our data and Tool D</span>
     <p>${c.year < LAST ? `Using only what was known through <b>${c.year}</b>. ` : ''}The closest dissents are ${top}.</p>
     ${parts.length ? `<p>Strongest treatment found for each of the ${c.hits.length}: ${parts.join(', ')}${n.unknown ? `, and ${n.unknown} with no label` : ''}. Most labels are AI-made, so check the quotes.</p>`
@@ -488,8 +488,8 @@ function wireMore(root){
 function qaBlock(h){
   const d = h.d, ci = info(d);
   return `<div class="qa">
-    ${ci.q ? `<div><p class="q">What was the case about?</p>${clampBlock(esc(ci.q))}</div>` : ''}
-    ${ci.h ? `<div><p class="q">What did the Court decide?</p>${clampBlock(esc(ci.h))}</div>` : ''}
+    ${ci.q ? `<div><p class="q">A line from the majority opinion</p>${clampBlock('“' + esc(ci.q) + '”', 'quote')}</div>` : ''}
+    ${ci.h ? `<div><p class="q">A line where the majority says what it holds</p>${clampBlock('“' + esc(ci.h) + '”', 'quote')}</div>` : ''}
     <div><p class="q">What did the dissenting justice say? <span style="font-weight:400;color:var(--muted)">(${esc(title(d.a, d.y))})</span></p>${clampBlock('“' + esc(d.x) + '”', 'quote')}</div>
     <div><p class="q">How did later majorities treat it?</p>${treatmentBlock(h.t)}</div>
   </div>`;
@@ -514,7 +514,7 @@ function renderExplore(c){
         <span class="yr">${d.y}</span>
         <span><span class="nm">${esc(d.c)}</span><br><span class="who">${esc(title(d.a, d.y))} disagreed</span></span>
         <span class="pill ${cb.cls}">${cb.txt}</span>
-        ${q ? `<span class="q2">${esc(q)}</span>` : ''}
+        ${q ? `<span class="q2">From the majority: “${esc(q)}”</span>` : ''}
       </button><div class="body" hidden></div></div>`;
     }).join('') : '<p class="empty">No cases in this group.</p>';
     $('#ex-more').hidden = exAll || rows.length <= 8;
@@ -532,7 +532,7 @@ function renderExplore(c){
     }));
   };
   P.innerHTML = `
-    <p class="ex-intro">Here are past Supreme Court cases like yours: what the Court decided, what the dissenting justice said, and how later majorities treated that dissent.</p>
+    <p class="ex-intro">Here are past Supreme Court dissents like your question: lines from the opinions and how later majorities treated that dissent.</p>
     <div class="spot">
       <div class="kick">Closest match</div>
       <div class="ttl">${esc(top.c)} <span style="color:var(--muted)">(${top.y})</span></div>

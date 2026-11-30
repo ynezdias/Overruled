@@ -1,14 +1,15 @@
 # Data pipeline: Overruled, Eventually
 
 Builds the dataset for predicting Supreme Court dissents and whether they are later vindicated.
-All sources are free. Data files are not in git; rebuild them with the scripts.
+All sources are free. The main data files are in git and the big ones are in a GitHub Release, so you
+normally don't need to rebuild anything. **Start with the [main README](../README.md).**
 
-## Setup
+## Rebuild (normally not needed)
+Use a **separate copy** of the repo, because this overwrites the shared files in `data/`. Mac, Linux or WSL only.
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
-./run_all.sh                     # steps 1-2d (the 1955-1999 download takes ~30-60 min)
-.venv/bin/python step3_vindication.py
+./run_all.sh                     # every step (the 1955-1999 download takes ~30-60 min or more)
 ```
 Every step caches its downloads, so reruns skip finished work.
 
@@ -34,7 +35,7 @@ Everything below is in `data/` after `git clone`. Load with pandas, e.g. `pd.rea
 
 Keys: `case_id` (ConvoKit id like `2018_17-646`, or `cap_<id>` for 1955-1999 cases) and `opinion_key` (`case_id#n`) link dissents, labels and hits.
 
-**The five `.csv.gz` files marked "Release" are too big for a normal push.** Download them from the repo's GitHub Release **`data-v1`** (Releases, on the right side of the repo page) and put them in `data_pipeline/data/`.
+**The five `.csv.gz` files marked "Release" are too big for a normal push.** Download them from the repo's GitHub Release **`data-v1`** (Releases, on the right side of the repo page) and put them in `data_pipeline/data/`, then run `python get_data.py` from the main folder to unzip them (the code reads the `.csv` files). With the GitHub CLI, `get_data.py` downloads them too.
 
 All files come from the same build, so `opinion_key` matches across `dissents`, `opinions_*`, `dissent_labels` (`opinion_key`) and `vindication_hits` (`dissent_key`).
 
@@ -57,7 +58,7 @@ All files come from the same build, so `opinion_key` matches across `dissents`, 
 | `build_labeling_sample.py` | The shared 100-row labeling sample (already committed; don't rebuild unless we agree to a v2) | `labeling/labeling_sample_v1.csv` |
 | `step2_courtlistener.py` | Not used yet. For 2020+ opinions; needs `COURTLISTENER_TOKEN`; heavily rate limited | |
 
-Run everything with `./run_all.sh`.
+Run everything with `./run_all.sh`, but read "Rebuild" above first.
 
 ## Labeling (`labeling/`)
 - `labeling_sample_v1.csv`: 100 passages where a later majority refers to an earlier dissent (60 citation-format, 40 prose)
