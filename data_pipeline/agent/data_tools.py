@@ -2,15 +2,24 @@
 The agent's tools. Everything here works on OUR data only:
   data/search_index.json  - every dissent 1955-2020 with its key terms + a short excerpt
   data/explorer_data.json - the dissents later cited by a majority, with the quotes
+  data/treatments.json    - Tool D's answers, made ahead of time by agent_runtime/precompute.py
 
-No model is involved in this file, so every number the agent reports comes from here.
+No model is called in this file. The treatment labels are Tool D's: most come from a
+model, so anything that shows them must say so (see each label's `source`).
 """
 import json
 import re
+import sys
+from collections import Counter
 from pathlib import Path
 from statistics import median
 
-DATA = Path(__file__).resolve().parent.parent / "data"
+ROOT = Path(__file__).resolve().parents[2]      # repo root, so `ml` and `agent_runtime` can be imported
+if str(ROOT) not in sys.path:
+    sys.path.append(str(ROOT))
+
+from agent_runtime.influence import influence, load  # noqa: E402
+from ml.config import DATA  # noqa: E402
 
 _index = json.loads((DATA / "search_index.json").read_text())
 IDF = _index["idf"]
@@ -102,4 +111,23 @@ def vindication_stats(hits: list[dict]) -> dict:
              "cited_in": (QUOTES.get(h["key"], {}).get("cites") or [{}])[0].get("case")}
             for h in sorted(won, key=lambda h: h["years_to_vindication"] or 99)[:4]
         ],
+    }
+
+
+def add_treatments(hits: list[dict]) -> list[dict]:
+    """Tool D: add how later majorities treated each dissent (label, quote, later case)."""
+    results = load()
+    return [{**h, "treatment": influence(h["key"], results=results)} for h in hits]
+
+
+def treatment_stats(hits: list[dict]) -> dict:
+    """Tool: how many of these dissents have each treatment as their strongest one."""
+    t = [h["treatment"] for h in hits]
+    status = Counter(x["status"] for x in t)
+    return {
+        "n_similar": len(t),
+        "by_label": dict(Counter(x["label"] for x in t if x["status"] == "treated")),
+        "n_none_found": status["none_found"],
+        "n_unclear": status["unclear"],
+        "n_not_ready": status["not_ready"],
     }

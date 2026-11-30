@@ -1,10 +1,11 @@
 """
 The Overruled, Eventually agent, as a LangGraph graph:
 
-    read_case  ->  search  ->  check_vindication  ->  explain
+    read_case  ->  search  ->  check_treatment  ->  check_vindication  ->  explain
 
 - read_case / explain use an open-source model running in Ollama (default: qwen2.5:7b).
-- search / check_vindication are our data tools (data_tools.py). The model never makes up cases or numbers.
+- search / check_vindication are our data tools (data_tools.py).
+- check_treatment adds Tool D's saved labels (cited, rejected, relied on, adopted...). Most are AI-made.
 - If Ollama isn't running, the agent still works: it matches the user's words and writes a plain summary.
 
 Settings (environment variables):
@@ -18,7 +19,7 @@ from typing import Any, TypedDict
 import requests
 from langgraph.graph import END, StateGraph
 
-from data_tools import plain_terms, search_dissents, vindication_stats
+from data_tools import add_treatments, plain_terms, search_dissents, treatment_stats, vindication_stats
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://localhost:11434").rstrip("/")
 OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
@@ -31,6 +32,7 @@ class State(TypedDict, total=False):
     terms: list[str]
     hits: list[dict]
     stats: dict
+    treatment_stats: dict
     summary: str
     model_used: bool
     steps: list[str]
@@ -87,6 +89,21 @@ def search(state: State) -> State:
     return {"hits": hits, "steps": state["steps"] + [f"Searched 6,366 past dissents: {len(hits)} similar"]}
 
 
+# strongest first, in plain words
+PLAIN = [("adopted", "adopted"), ("relied_on", "relied on"), ("favorable", "mentioned favorably"),
+         ("cited", "only cited"), ("cited_to_reject", "cited only to reject it")]
+
+
+def check_treatment(state: State) -> State:
+    hits = add_treatments(state["hits"])
+    ts = treatment_stats(hits)
+    found = sum(ts["by_label"].values())
+    step = f"Checked how later majorities treated them: {found} of {ts['n_similar']} have a supported label"
+    if ts["n_not_ready"]:
+        step += f" ({ts['n_not_ready']} not checked yet)"
+    return {"hits": hits, "treatment_stats": ts, "steps": state["steps"] + [step]}
+
+
 def check_vindication(state: State) -> State:
     stats = vindication_stats(state["hits"])
     return {"stats": stats,
@@ -98,40 +115,69 @@ def _plain_summary(state: State) -> str:
     if not hits:
         return "None of the dissents in our data match this. Try describing the case with the words a court would use."
     names = list(dict.fromkeys(f"{h['case']} ({h['year']})" for h in hits))[:3]
-    text = (f"The closest past dissents are {', '.join(names)}. Of the {s['n_similar']} most similar, "
-            f"{s['n_vindicated']} were later cited by a majority ({round(s['rate'] * 100)}%), compared with "
-            f"{round(s['base_rate_pre2000'] * 100, 1)}% of all dissents written before 2000.")
-    if s["vindicated_examples"]:
-        e = s["vindicated_examples"][0]
-        text += f" The fastest: Justice {e['author']} in {e['case']}, cited {e['years_later']} years later."
+    text = f"The closest past dissents are {', '.join(names)}."
+    ts = state["treatment_stats"]
+    parts = [f"{ts['by_label'][k]} {words}" for k, words in PLAIN if ts["by_label"].get(k)]
+    if parts:
+        text += (f" By the strongest treatment we found for each of the {ts['n_similar']} most similar: "
+                 f"{', '.join(parts)}. Most of these labels are AI-made, so check the quotes.")
+    if ts["n_not_ready"]:
+        text += f" {ts['n_not_ready']} of the {ts['n_similar']} haven't been fully checked yet."
+    elif not parts:
+        text += " We found no later majority treatment with a supported label."
+    text += (f" Separately, formal citations by later majorities: {s['n_vindicated']} of {s['n_similar']}. "
+             "A citation is not agreement.")
     return text
 
 
-def explain(state: State) -> State:
-    base = _plain_summary(state)
-    if not state.get("model_used") or not state["hits"]:
-        return {"summary": base, "steps": state["steps"] + ["Wrote a summary from the numbers"]}
-    facts = {"user_question": state["issue"],
-             "share_of_similar_dissents_later_cited": f"{state['stats']['n_vindicated']} of {state['stats']['n_similar']}",
-             "usual_share_before_2000": f"{round(state['stats']['base_rate_pre2000'] * 100, 1)}%",
-             "closest_cases": [{"case": h["case"], "year": h["year"],
-                                "question_the_court_decided": h["question"] or "(not available)",
-                                "what_the_court_held": h["holding"] or "(not available)",
-                                "dissent_by": "Justice " + h["author"],
-                                "dissent_later_cited_by_a_majority": h["vindicated"]} for h in state["hits"][:4]]}
-    prompt = f"""You explain Supreme Court search results to a non-lawyer.
-Write 3 short sentences using ONLY the facts below.
-Rules:
-- Describe a case only with its "question_the_court_decided" or "what_the_court_held" text. If both say "(not available)", only name the case.
-- Never say what a court "usually" does, never generalize, never guess an outcome that is not written in the facts.
-- Do not predict who will win any case.
+def _treatment_sentence(h: dict) -> str:
+    """How one dissent was treated. Written by code, so the model can't change a label."""
+    t = h["treatment"]
+    who = f"Justice {h['author']}'s" if h["author"] else "The"
+    start = f"{who} dissent in {h['case']} ({h['year']})"
+    if t["status"] == "treated":
+        by = "labeled by people" if t["source"] == "human" else "AI label"
+        return f"{start}: {dict(PLAIN)[t['label']]}, in {t['citing_name']} ({t['citing_year']}; {by})."
+    return start + {"none_found": ": no later reference found in our data.",
+                    "unclear": ": referred to later, but how it was treated is unclear.",
+                    "not_ready": ": not fully checked yet."}[t["status"]]
 
-Facts (JSON): {json.dumps(facts)}"""
+
+def explain(state: State) -> State:
+    """The model only says what the cases were about. Code writes everything about treatment."""
+    base = _plain_summary(state)
+    if not state["hits"]:
+        return {"summary": base, "steps": state["steps"] + ["No matching dissents to explain"]}
+    top = state["hits"][:4]
+    base += " " + " ".join(_treatment_sentence(h) for h in top)
+    # The user's question is left out on purpose: the model used it to make up what a case was about.
+    cases = {}
+    for h in top:
+        c = {"case": h["case"], "year": h["year"]}
+        if h["question"]:
+            c["question_the_court_decided"] = h["question"]
+        if h["holding"]:
+            c["what_the_court_held"] = h["holding"]
+        if len(c) > 2:
+            cases[h["key"].split("#")[0]] = c          # one entry per case, even with several dissents
+    if not state.get("model_used") or not cases:
+        return {"summary": base, "steps": state["steps"] + ["Wrote a summary from the data, without the model"]}
+    prompt = f"""You explain Supreme Court cases to a non-lawyer.
+Write one short sentence per case, using ONLY the facts below.
+Rules:
+- Say what each case was about using only its "question_the_court_decided" or "what_the_court_held" text.
+- Never say what a court "usually" does, never generalize, never guess an outcome that is not written in the facts.
+- Do not mention dissents or later cases, and do not predict who will win any case.
+
+Facts (JSON): {json.dumps(list(cases.values()))}"""
     try:
         text = ask_model(prompt).strip()
-        return {"summary": text or base, "steps": state["steps"] + [f"Explained the results with {OLLAMA_MODEL}"]}
+        if not text:
+            raise ValueError("empty answer")
+        return {"summary": f"{text}\n\n{base}",
+                "steps": state["steps"] + [f"{OLLAMA_MODEL} explained the cases; the treatment results come straight from Tool D"]}
     except Exception:
-        return {"summary": base, "steps": state["steps"] + ["Wrote a summary from the numbers"]}
+        return {"summary": base, "steps": state["steps"] + ["Wrote a summary from the data, without the model"]}
 
 
 # ---------------- graph ----------------
@@ -140,11 +186,13 @@ def build():
     g = StateGraph(State)
     g.add_node("read_case", read_case)
     g.add_node("search", search)
+    g.add_node("check_treatment", check_treatment)
     g.add_node("check_vindication", check_vindication)
     g.add_node("explain", explain)
     g.set_entry_point("read_case")
     g.add_edge("read_case", "search")
-    g.add_edge("search", "check_vindication")
+    g.add_edge("search", "check_treatment")
+    g.add_edge("check_treatment", "check_vindication")
     g.add_edge("check_vindication", "explain")
     g.add_edge("explain", END)
     return g.compile()

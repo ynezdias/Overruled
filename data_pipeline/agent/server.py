@@ -7,20 +7,27 @@ Runs the Dissent Explorer and the agent together.
 """
 from pathlib import Path
 
+from datetime import date
+
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 import graph
+from data_tools import DATA, influence, load
 
 HERE = Path(__file__).resolve().parent
-DATA = HERE.parent / "data"
 app = FastAPI(title="Overruled, Eventually agent")
 
 
 class Ask(BaseModel):
     text: str
+
+
+class InfluenceAsk(BaseModel):
+    key: str                      # dissent id, e.g. "cap_6204722#4"
+    as_of: date | None = None     # only show later cases from before this date's year
 
 
 @app.get("/api/health")
@@ -31,7 +38,13 @@ def health():
 @app.post("/api/ask")
 def ask(body: Ask):
     out = graph.run(body.text[:4000])
-    return {k: out.get(k) for k in ("issue", "area", "terms", "hits", "stats", "summary", "model_used", "steps")}
+    return {k: out.get(k) for k in ("issue", "area", "terms", "hits", "stats", "treatment_stats",
+                                   "summary", "model_used", "steps")}
+
+
+@app.post("/api/influence")      # POST, because dissent ids contain "#"
+def dissent_treatment(body: InfluenceAsk):
+    return influence(body.key, str(body.as_of) if body.as_of else None, load())
 
 
 # the page expects its data at data/index.json and data/explorer.json

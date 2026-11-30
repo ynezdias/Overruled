@@ -1,0 +1,3 @@
+# only needed to run agent_runtime/tests
+pytest
+httpx
