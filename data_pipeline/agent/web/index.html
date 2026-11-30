@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..700;1,400..600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: chat-first. A centered prompt opens the page; after a question, the chat thread sits on the left
-   and three result tabs (Explore, Will it win?, Time machine) fill the right. Palette and type match the deck. */
+   and three result tabs (Explore, What happened next?, Time machine) fill the right. Palette and type match the deck. */
 :root{
   --ink:#14213D; --paper:#F7F4EC; --panel:#EDE8DA; --line:#D8D1BE; --raise:#FBF9F3;
   --text:#14213D; --muted:#4F5B6E; --gold:#B8862B; --gold-strong:#8A5A00; --gold-soft:#F1E3BF;
@@ -116,7 +116,7 @@ button{font:inherit}
 .note{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
 
 
-/* will it win (friendly) */
+/* what happened next */
 .ww{display:flex;flex-direction:column;gap:18px}
 .ww .ask{background:var(--panel);border-radius:16px;padding:24px;text-align:center}
 .ww .ask h3{font:500 28px/1.2 var(--serif);margin:0 0 6px;text-wrap:balance}
@@ -165,6 +165,17 @@ details.how ul{margin:8px 0 0;padding-left:20px}
 .pill.back{background:var(--gold-soft);color:var(--gold-strong)}
 .pill.no{background:var(--panel);color:var(--muted)}
 .pill.soon{background:var(--panel);color:var(--text)}
+.pill.rej{background:transparent;color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.by{font:500 12px var(--sans);color:var(--muted);margin-left:6px}
+.qa .cite{margin:10px 0 0}
+.tally{display:grid;gap:10px;margin:14px 0}
+.tally .r{display:grid;grid-template-columns:150px minmax(0,1fr) 32px;gap:12px;align-items:center}
+.tally .bar{height:12px;border-radius:8px;background:var(--panel);overflow:hidden}
+.tally .bar i{display:block;height:100%;background:var(--dot)}
+.tally .bar i.back{background:var(--gold)}
+.tally .bar i.rej{background:var(--bad)}
+.tally .n{font:500 15px var(--mono);text-align:right}
+@media (max-width:520px){.tally .r{grid-template-columns:118px minmax(0,1fr) 24px;gap:8px}}
 .toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:4px 0 12px}
 .filters{display:flex;flex-wrap:wrap;gap:6px}
 .filters button{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
@@ -211,14 +222,14 @@ footer .wrap{padding-block:16px 28px}
 
 <div class="wrap top">
   <a class="brand" href="#" id="home">Overruled, <span>Eventually</span></a>
-  <span class="topnote" id="loadnote">Loading 6,366 dissents…</span>
+  <span class="topnote" id="loadnote">Loading dissents…</span>
 </div>
 
 <main>
   <!-- landing -->
   <section class="wrap landing" id="landing">
     <h1>What case is on your mind?</h1>
-    <p class="sub">Describe a legal question in plain words. We'll find the Supreme Court dissents that argued something similar, and show which of them a later majority came around to.</p>
+    <p class="sub">Describe a legal question in plain words. We'll find the Supreme Court dissents that argued something similar, and show how later majorities treated them: adopted, relied on, only cited, or rejected.</p>
     <form class="composer" id="form1">
       <label for="q1" hidden>Describe a case</label>
       <textarea id="q1" rows="2" placeholder="e.g. Can a state and the federal government both prosecute me for the same crime?"></textarea>
@@ -232,7 +243,7 @@ footer .wrap{padding-block:16px 28px}
       <button class="chip" type="button">Can police use evidence they found with a bad warrant?</button>
       <button class="chip" type="button">Can a state ban married couples from using birth control?</button>
     </div>
-    <p class="fine">An open-source model, running on this computer, reads your description and turns it into legal search terms. Every case, number and quote you see comes from 6,366 real dissents, 1955–2020.</p>
+    <p class="fine">An open-source model, running on this computer, reads your description and turns it into legal search terms. Cases and quotes come from real opinions, 1955 to 2020. Treatment labels marked “AI label” are made by a model and can be wrong, so check the quote.</p>
   </section>
 
   <!-- workspace -->
@@ -252,7 +263,7 @@ footer .wrap{padding-block:16px 28px}
 </main>
 
 <footer>
-  <div class="wrap">“Later cited by a majority” means a majority opinion cited the dissent, in the form “(Name, J., dissenting)”, at least two years after it was written. A citation is not always agreement. Data: Harvard Caselaw Access Project, Cornell ConvoKit, Supreme Court Database. Built by Akshara, Ynez and Sanjavan.</div>
+  <div class="wrap">Labels show how a later majority treated a dissent. “Only cited” is not agreement. “Adopted” means the later Court made the dissent’s position the law and said the old majority was wrong on that point. No label is a prediction. Data: Harvard Caselaw Access Project, Cornell ConvoKit, Supreme Court Database. Built by Akshara, Ynez and Sanjavan.</div>
 </footer>
 
 <script>
@@ -263,32 +274,57 @@ const title = (a, y) => { const c = CHIEFS[a]; return (c && y >= c[0] && y < c[1
 const TOPN = 20;
 
 /* ---------- data ---------- */
-let IDX = null, DOCS = [], QUOTES = {}, BASE = 0.06, CI = {};
+let IDX = null, DOCS = [], CI = {};
 fetch('data/case_info.json').then(r => r.ok ? r.json() : {}).then(j => { CI = j || {}; }).catch(() => {});
 const info = d => CI[d.k.split('#')[0]] || {};
 const ready = Promise.all([
   fetch('data/index.json').then(r => r.json()),
-  fetch('data/explorer.json').then(r => r.json()),
-]).then(([idx, ex]) => {
+]).then(([idx]) => {
   IDX = idx.idf; DOCS = idx.docs;
-  ex.vind.forEach(v => { QUOTES[v.id] = v; });
-  const old = DOCS.filter(d => d.y < 2000);
-  BASE = old.filter(d => d.v).length / old.length;
   $('#loadnote').textContent = `${DOCS.length.toLocaleString('en-US')} dissents · 1955–2020`;
 }).catch(() => { $('#loadnote').textContent = 'Could not load the data. Reload the page.'; });
 
 /* ---------- the agent (open-source model via Ollama, see agent/graph.py) ---------- */
-let agentOnline = null;   // null = unknown, true/false after the first try
 async function askAgent(text){
-  if (agentOnline === false) return null;
   try {
     const r = await fetch('api/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})});
     if (!r.ok) throw new Error(r.status);
-    agentOnline = true; return await r.json();
-  } catch(e){ agentOnline = false; return null; }
+    return await r.json();
+  } catch(e){ return null; }
+}
+
+/* ---------- how later majorities treated a dissent (Tool D, see agent_runtime/influence.py) ---------- */
+const LABELS = {                                        // strongest first
+  adopted:         {txt:'Adopted',    cls:'back', say:'adopted that dissent'},
+  relied_on:       {txt:'Relied on',  cls:'back', say:'relied on that dissent'},
+  favorable:       {txt:'Favorable',  cls:'soon', say:'mentioned that dissent favorably'},
+  cited:           {txt:'Only cited', cls:'no',   say:'cited that dissent, without agreeing or disagreeing'},
+  cited_to_reject: {txt:'Rejected',   cls:'rej',  say:'rejected that dissent'},
+};
+const STATUS = {
+  none_found: {txt:'No later reference found', cls:'no',   long:'We found no later majority that refers to this dissent (in our data, through 2020).'},
+  unclear:    {txt:'Unclear',                  cls:'soon', long:'A later majority refers to this dissent, but we can’t tell how it was treated.'},
+  not_ready:  {txt:'Not fully checked',        cls:'soon', long:'We haven’t finished checking this one. That doesn’t mean it was rejected.'},
+};
+const NOT_READY = {status:'not_ready', label:null, evidence:[], n_pending:0};
+const AGREE = ['adopted', 'relied_on'];
+const look = t => t.status === 'treated' ? LABELS[t.label] : STATUS[t.status];
+const groupOf = t => t.status !== 'treated' ? 'unknown' : AGREE.includes(t.label) ? 'agree' : 'other';
+const madeBy = e => e.source === 'human' ? 'Labeled by people' : 'AI label';
+const rank = l => Object.keys(LABELS).length - Object.keys(LABELS).indexOf(l);
+function evidenceBlock(e){
+  return `<div class="cite"><div class="src"><span class="pill ${LABELS[e.label].cls}">${LABELS[e.label].txt}</span> <i>${esc(e.citing_name)}</i> (${e.citing_year})<span class="by">${madeBy(e)}</span></div>
+    ${e.quote ? `<q>“${esc(e.quote)}”</q>` : ''}</div>`;
+}
+function treatmentBlock(t){
+  if (t.status !== 'treated') return `<p class="a"><span class="pill ${look(t).cls}">${look(t).txt}</span> ${look(t).long}</p>`;
+  const best = t.evidence.find(e => e.label === t.label), rest = t.evidence.filter(e => e !== best);
+  return evidenceBlock(best)
+    + (rest.length ? `<details class="how"><summary>${rest.length} other later case${rest.length === 1 ? '' : 's'}</summary>${rest.map(evidenceBlock).join('')}</details>` : '')
+    + (t.n_pending ? '<p class="small">Some later references haven’t been checked yet.</p>' : '');
 }
 const STOP = new Set('a an the and or but if of to in on at by for with from is are was were be been can could would should will do does did my me i we our you your they them it its that this these those what which who when where how why about into than then there here not no yes any some all just also get got have has had make made both same someone something'.split(' '));
-// everyday words -> the terms courts use (used only when Claude isn't available)
+// everyday words -> the terms courts use (used only when the agent isn't available)
 const LEGAL = [
   [/same crime|twice|again for|second prosecution|both prosecute|tried again/, ['double jeopardy','jeopardy','separate sovereigns','successive prosecution','same offense']],
   [/warrant|search|police|phone|home|car|privacy/, ['fourth amendment','probable cause','unreasonable searches','warrantless search','exclusionary rule','expectation privacy']],
@@ -361,24 +397,23 @@ async function ask(text){
   let parsed, hits;
   if (a){
     const byKey = new Map(DOCS.map(d => [d.k, d]));
-    parsed = {fallback: !a.model_used, issue: a.issue, area: a.area, terms: a.terms, summary: a.summary};
-    hits = (a.hits || []).map(h => ({d: byKey.get(h.key), s: h.score, hit: h.matched_terms || []})).filter(h => h.d);
+    parsed = {fallback: !a.model_used, issue: a.issue, area: a.area, terms: a.terms, explanation: a.explanation};
+    hits = (a.hits || []).map(h => ({d: byKey.get(h.key), s: h.score, hit: h.matched_terms || [], t: h.treatment || NOT_READY})).filter(h => h.d);
     S.done(s1, a.model_used ? `Read it as: ${a.area || 'a legal question'} (open-source model, running locally)` : 'Matched your own words (the local model isn\u2019t running)', !a.model_used);
   } else {
     parsed = {fallback:true, issue:text, area:'', terms:localTerms(text)};
-    hits = DOCS.length ? search(parsed.terms) : [];
+    hits = DOCS.length ? search(parsed.terms).map(h => ({...h, t: NOT_READY})) : [];
     S.done(s1, 'Matched your own words (agent server not running)', true);
   }
-  const s2 = S.add('Searching 6,366 past dissents');
+  const s2 = S.add(`Searching ${DOCS.length.toLocaleString('en-US')} past dissents`);
   if (!DOCS.length){ S.done(s2, 'The data did not load. Reload the page.', true); running = false; setSend(); return; }
   S.done(s2, hits.length ? `Found ${hits.length} similar dissents` : 'No close matches found', !hits.length);
-  const s3 = S.add('Checking which ones a later majority cited');
-  const won = hits.filter(h => h.d.v);
+  const s3 = S.add('Checking how later majorities treated them');
   await new Promise(r => setTimeout(r, 250));
-  const oldEnough = hits.filter(h => h.d.y <= 2005);
-  S.done(s3, `${oldEnough.filter(h => h.d.v).length} of ${oldEnough.length} losing judges got a comeback`);
+  const labeled = hits.filter(h => h.t.status === 'treated').length, waiting = hits.filter(h => h.t.status === 'not_ready').length;
+  S.done(s3, `${labeled} of ${hits.length} have a label` + (waiting ? ` (${waiting} not fully checked)` : ''), waiting > 0);
 
-  current = {text, parsed, hits, won};
+  current = {text, parsed, hits};
   bot.append(answerCard(current));
   renderResults(current);
   running = false; setSend();
@@ -390,17 +425,20 @@ function answerCard(c){
     div.innerHTML = `<span class="tag data">From our data</span><p>None of the dissents in our data use those terms. Try describing the case with the legal words a court would use, or a different angle on the question.</p>`;
     return div;
   }
-  const rate = c.won.length / c.hits.length;
   const seen = new Set();
   const top = c.hits.filter(h => !seen.has(h.d.c) && seen.add(h.d.c)).slice(0, 3).map(h => `<i>${esc(h.d.c)}</i> (${h.d.y})`).join(', ');
-  const fastest = c.won.slice().sort((a, b) => a.d.g - b.d.g)[0];
+  const n = {agree:0, other:0, unknown:0};
+  c.hits.forEach(h => { n[groupOf(h.t)]++; });
+  const count = l => c.hits.filter(h => h.t.status === 'treated' && h.t.label === l).length;
+  const parts = Object.keys(LABELS).filter(count).map(l => `<b>${count(l)}</b> ${LABELS[l].txt.toLowerCase()}`);
+  const best = c.hits.filter(h => groupOf(h.t) === 'agree').sort((a, b) => rank(b.t.label) - rank(a.t.label))[0];
   div.innerHTML = `
-    ${c.parsed.fallback ? '' : `<span class="tag ai">Agent's reading · AI-written, check the cases</span><div class="issue">${esc(c.parsed.issue)}</div>${c.parsed.summary ? `<p style="margin-top:8px">${esc(c.parsed.summary)}</p>` : ''}<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">`}
-    <span class="tag data">From our data</span>
+    ${c.parsed.fallback ? '' : `<span class="tag ai">Agent's reading · AI-written, check the cases</span><div class="issue">${esc(c.parsed.issue)}</div>${c.parsed.explanation ? `<p style="margin-top:8px">${esc(c.parsed.explanation)}</p>` : ''}<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">`}
+    <span class="tag data">From our data and Tool D</span>
     <p>The closest dissents are ${top}.</p>
-    ${(() => { const old = c.hits.filter(h => h.d.y <= 2005), back = old.filter(h => h.d.v).length;
-       return old.length ? `<p>Of the ${old.length} old enough to tell, <b>${back}</b> losing judge${back === 1 ? '' : 's'} got a comeback: about ${Math.round(back / old.length * 100)} in 100. Usually it's about ${Math.round(BASE * 100)} in 100.</p>` : '<p>These cases are all too recent to tell yet.</p>'; })()}
-    ${fastest ? `<p>Fastest comeback: ${esc(title(fastest.d.a, fastest.d.y))} in <i>${esc(fastest.d.c)}</i>, quoted by the Court ${fastest.d.g} years later.</p>` : ''}`;
+    ${parts.length ? `<p>Strongest treatment found for each of the ${c.hits.length}: ${parts.join(', ')}${n.unknown ? `, and ${n.unknown} with no label` : ''}. Most labels are AI-made, so check the quotes.</p>`
+                   : '<p>None of these has a treatment label we can show.</p>'}
+    ${best ? `<p><b>${LABELS[best.t.label].txt}:</b> ${esc(title(best.d.a, best.d.y))} in <i>${esc(best.d.c)}</i> (${best.d.y}), by <i>${esc(best.t.citing_name)}</i> (${best.t.citing_year}).</p>` : ''}`;
   return div;
 }
 
@@ -411,10 +449,10 @@ function renderResults(c){
   if (!c.hits.length){ R.innerHTML = '<p class="empty">No results to show yet.</p>'; return; }
   R.innerHTML = `
     <h2>${esc(c.parsed.fallback ? 'Dissents similar to your case' : c.parsed.issue)}</h2>
-    <div class="small">${c.hits.length} past cases like yours${c.parsed.area ? ' · ' + esc(c.parsed.area) : ''}</div>
+    <div class="small">${c.hits.length} similar dissents${c.parsed.area ? ' · ' + esc(c.parsed.area) : ''}</div>
     <div class="tabs" role="tablist">
       <button role="tab" data-t="explore">Explore</button>
-      <button role="tab" data-t="win">Will it win?</button>
+      <button role="tab" data-t="win">What happened next?</button>
       <button role="tab" data-t="time">Time machine</button>
     </div>
     <div class="pane" id="p-explore"></div>
@@ -428,9 +466,6 @@ function showTab(){
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab));
   ['explore','win','time'].forEach(t => { const p = $('#p-' + t); if (p) p.hidden = t !== tab; });
 }
-function mark(q){ return esc(q).replace(/\(([^()]*?),\s*(C\.\s*)?J\.,\s*dissenting(?: in part)?\)\s*$/, m => `<mark>${m}</mark>`); }
-
-const comeback = d => d.v ? {cls:'back', txt:`Comeback after ${d.g} yrs`} : (d.y > 2005 ? {cls:'soon', txt:'Too soon to know'} : {cls:'no', txt:'No comeback'});
 function clampBlock(text, cls){
   const id = 'c' + Math.random().toString(36).slice(2, 8);
   const long = text.length > 220;
@@ -442,35 +477,31 @@ function wireMore(root){
     const open = el.classList.toggle('clamp'); b.textContent = open ? 'Read more' : 'Show less';
   }));
 }
-function qaBlock(d){
-  const ci = info(d), cb = comeback(d), later = QUOTES[d.k] && QUOTES[d.k].cites[0];
+function qaBlock(h){
+  const d = h.d, ci = info(d);
   return `<div class="qa">
     ${ci.q ? `<div><p class="q">What was the case about?</p>${clampBlock(esc(ci.q))}</div>` : ''}
     ${ci.h ? `<div><p class="q">What did the Court decide?</p>${clampBlock(esc(ci.h))}</div>` : ''}
-    <div><p class="q">What did the losing judge say? <span style="font-weight:400;color:var(--muted)">(${esc(title(d.a, d.y))})</span></p>${clampBlock('“' + esc(d.x) + '”', 'quote')}</div>
-    <div><p class="q">Did the Court come back to it later?</p><p class="a"><span class="pill ${cb.cls}">${cb.txt}</span>
-      ${later ? ` Quoted in <i>${esc(later.case)}</i> (${later.year}).` : d.y > 2005 ? ' It was written too recently to know yet.' : ' No later majority quoted it (in our data, through 2020).'}</p></div>
+    <div><p class="q">What did the dissenting justice say? <span style="font-weight:400;color:var(--muted)">(${esc(title(d.a, d.y))})</span></p>${clampBlock('“' + esc(d.x) + '”', 'quote')}</div>
+    <div><p class="q">How did later majorities treat it?</p>${treatmentBlock(h.t)}</div>
   </div>`;
 }
 let exFilter = 'all', exSort = 'match', exAll = false;
 function renderExplore(c){
   const P = $('#p-explore');
-  const top = c.hits[0].d;
+  const best = c.hits[0], top = best.d;
   const filtered = () => {
     let rows = c.hits.slice();
-    if (exFilter === 'back') rows = rows.filter(h => h.d.v);
-    if (exFilter === 'none') rows = rows.filter(h => !h.d.v && h.d.y <= 2005);
-    if (exFilter === 'soon') rows = rows.filter(h => h.d.y > 2005);
+    if (exFilter !== 'all') rows = rows.filter(h => groupOf(h.t) === exFilter);
     if (exSort === 'old') rows.sort((a, b) => a.d.y - b.d.y);
     if (exSort === 'new') rows.sort((a, b) => b.d.y - a.d.y);
     return rows;
   };
-  const count = f => ({all: c.hits.length, back: c.hits.filter(h => h.d.v).length,
-                       none: c.hits.filter(h => !h.d.v && h.d.y <= 2005).length, soon: c.hits.filter(h => h.d.y > 2005).length})[f];
+  const count = f => f === 'all' ? c.hits.length : c.hits.filter(h => groupOf(h.t) === f).length;
   const draw = () => {
     const rows = filtered(), show = exAll ? rows : rows.slice(0, 8);
     $('#ex-list').innerHTML = show.length ? show.map(h => {
-      const d = h.d, cb = comeback(d), q = info(d).q, i = c.hits.indexOf(h);
+      const d = h.d, cb = look(h.t), q = info(d).q, i = c.hits.indexOf(h);
       return `<div class="card2"><button aria-expanded="false" data-i="${i}">
         <span class="yr">${d.y}</span>
         <span><span class="nm">${esc(d.c)}</span><br><span class="who">${esc(title(d.a, d.y))} disagreed</span></span>
@@ -485,23 +516,23 @@ function renderExplore(c){
       body.hidden = !open; b.setAttribute('aria-expanded', open);
       if (open && !body.innerHTML){
         const h = c.hits[+b.dataset.i];
-        body.innerHTML = qaBlock(h.d) + `<div class="terms" style="margin-top:12px" aria-label="Why it matched"><span style="background:none;padding-left:0">Matched on:</span>${h.hit.slice(0, 6).map(t => `<span>${esc(t)}</span>`).join('')}</div>`
-          + (QUOTES[h.d.k] ? `<div class="row"><button class="btn ghost" data-say>Play the story</button></div>` : '');
+        body.innerHTML = qaBlock(h) + `<div class="terms" style="margin-top:12px" aria-label="Why it matched"><span style="background:none;padding-left:0">Matched on:</span>${h.hit.slice(0, 6).map(t => `<span>${esc(t)}</span>`).join('')}</div>`
+          + (h.t.status === 'treated' ? `<div class="row"><button class="btn ghost" data-say>Play the story</button></div>` : '');
         wireMore(body);
-        body.querySelector('[data-say]')?.addEventListener('click', e => narrate(h.d, e.currentTarget));
+        body.querySelector('[data-say]')?.addEventListener('click', e => narrate(h, e.currentTarget));
       }
     }));
   };
   P.innerHTML = `
-    <p class="ex-intro">Here are past Supreme Court cases like yours: what the Court decided, and what the judge who lost said. Some of those losing arguments got a comeback years later.</p>
+    <p class="ex-intro">Here are past Supreme Court cases like yours: what the Court decided, what the dissenting justice said, and how later majorities treated that dissent.</p>
     <div class="spot">
       <div class="kick">Closest match</div>
       <div class="ttl">${esc(top.c)} <span style="color:var(--muted)">(${top.y})</span></div>
-      ${qaBlock(top)}
+      ${qaBlock(best)}
     </div>
     <div class="toolbar">
       <div class="filters" role="group" aria-label="Show">
-        ${[['all','All'],['back','Got a comeback'],['none','No comeback'],['soon','Too soon to know']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${exFilter === k}">${l} (${count(k)})</button>`).join('')}
+        ${[['all','All'],['agree','Adopted or relied on'],['other','Other treatment'],['unknown','No label']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${exFilter === k}">${l} (${count(k)})</button>`).join('')}
       </div>
       <label class="small">Sort <select id="ex-sort"><option value="match">Most similar</option><option value="old">Oldest first</option><option value="new">Newest first</option></select></label>
     </div>
@@ -518,74 +549,42 @@ function renderExplore(c){
   draw();
 }
 let speaking = false;
-function narrate(d, btn){
+function narrate(h, btn){
+  const d = h.d, t = h.t;
   try {
     const s = window.speechSynthesis; if (!s) return;
     if (speaking){ s.cancel(); speaking = false; btn.textContent = 'Play the story'; return; }
-    const qv = QUOTES[d.k], first = qv && qv.cites[0];
-    const u = new SpeechSynthesisUtterance(`${d.y}. ${title(d.a, d.y)} dissents in ${d.c}. The majority wins. ${d.g} years later${first ? ', in ' + first.case : ''}, a majority of the Court cites that dissent.`);
+    const u = new SpeechSynthesisUtterance(`${d.y}. ${title(d.a, d.y)} dissents in ${d.c}. ${t.citing_year - d.y} years later, ${t.source === 'human' ? 'our label says' : 'the A I label says'} the majority in ${t.citing_name} ${LABELS[t.label].say}.`);
     u.rate = .95; u.onend = u.onerror = () => { speaking = false; btn.textContent = 'Play the story'; };
     speaking = true; btn.textContent = 'Stop'; s.cancel(); s.speak(u);
   } catch(e){}
 }
 
 function renderWin(c){
-  const P = $('#p-win');
-  const CUT = 2005;                                   // dissents after this haven't had time to come back
-  const ready = c.hits.filter(h => h.d.y <= CUT);
-  const recent = c.hits.filter(h => h.d.y > CUT);
-  const back = ready.filter(h => h.d.v);
-  const rate = ready.length ? back.length / ready.length : 0;
-  const per100 = Math.round(BASE * 100);
-  const ratio = BASE ? rate / BASE : 0;
-  const level = !ready.length ? 'none' : ratio >= 1.5 ? 'more' : ratio <= 0.5 ? 'less' : 'same';
-  const verdictText = {more:'More comebacks than usual', same:'About as many comebacks as usual', less:'Fewer comebacks than usual', none:'Too early to tell'}[level];
-
+  const P = $('#p-win'), total = c.hits.length;
+  const rows = [...Object.keys(LABELS).map(l => [LABELS[l], c.hits.filter(h => h.t.status === 'treated' && h.t.label === l).length]),
+                ...Object.keys(STATUS).map(k => [STATUS[k], c.hits.filter(h => h.t.status === k).length])];
+  const agree = c.hits.filter(h => groupOf(h.t) === 'agree').sort((a, b) => rank(b.t.label) - rank(a.t.label));
   P.innerHTML = `<div class="ww">
-    <div class="ask" id="ask">
-      <h3>Has history sided with the losing judges on this?</h3>
-      <p>Make your guess first. Will a judge who loses on this kind of question get a comeback someday?</p>
-      <div class="pick"><button data-g="yes" aria-pressed="false">Yes, they'll get a comeback</button><button data-g="no" aria-pressed="false">No, they stay lost</button></div>
+    <div class="verdict">
+      <p class="headline">Of the ${total} most similar dissents, <b>${agree.length}</b> ${agree.length === 1 ? 'was' : 'were'} labeled adopted or relied on by a later majority.</p>
+      <div class="tally">${rows.filter(([l, n]) => n || l.cls === 'back').map(([l, n]) =>
+        `<div class="r"><span><span class="pill ${l.cls}" style="white-space:normal">${l.txt}</span></span><span class="bar"><i class="${l.cls}" style="width:${total ? n / total * 100 : 0}%"></i></span><span class="n">${n}</span></div>`).join('')}</div>
+      <p class="small">Each dissent is counted once, by its strongest label. This shows what happened to past dissents. It doesn’t predict your case.</p>
     </div>
-    <div id="reveal-win" hidden></div>
+    ${agree.length ? `<div class="comebacks">${agree.slice(0, 6).map(h =>
+      `<div class="cb"><div class="who">${esc(title(h.d.a, h.d.y))}</div><div class="case">${esc(h.d.c)} (${h.d.y})</div>
+        <div class="arrow"><b>${LABELS[h.t.label].txt}</b> ${h.t.citing_year - h.d.y} years later in ${esc(h.t.citing_name)} (${h.t.citing_year})<br><span class="by" style="margin:0">${madeBy(h.t)}</span></div></div>`).join('')}</div>` : ''}
+    <details class="how"><summary>What the labels mean</summary><ul>
+      <li><b>Adopted:</b> made the dissent’s position the law and said the old majority was wrong on that point.</li>
+      <li><b>Relied on:</b> used the dissent’s reasoning as one of its own reasons, without saying the old majority was wrong.</li>
+      <li><b>Favorable:</b> agreed with or praised it, but its own reasoning didn’t depend on it.</li>
+      <li><b>Only cited:</b> mentioned it without judging it. This is not agreement.</li>
+      <li><b>Rejected:</b> mentioned it in order to disagree.</li>
+      <li>An AI label is shown only if its quote was found in the later opinion. That doesn’t prove the label is right.</li>
+      <li>Newer dissents have had less time for a later majority to mention them.</li>
+    </ul></details>
   </div>`;
-
-  P.querySelectorAll('[data-g]').forEach(b => b.addEventListener('click', () => {
-    P.querySelectorAll('[data-g]').forEach(x => x.setAttribute('aria-pressed', x === b));
-    const guess = b.dataset.g;
-    const agree = level === 'none' ? null : (guess === 'yes') === (level !== 'less');
-    const R = $('#reveal-win'); R.hidden = false;
-    if (!ready.length){
-      R.innerHTML = `<div class="verdict"><p class="headline">These cases are all too recent to tell.</p><p class="small">Losing arguments usually take years to come back. Every similar dissent here was written after ${CUT}.</p></div>`;
-      return;
-    }
-    R.innerHTML = `
-      <div class="verdict">
-        <p class="headline">${back.length
-          ? `On cases like yours, <b>${back.length} out of ${ready.length}</b> losing judges got a comeback.`
-          : `On cases like yours, <b>none of the ${ready.length}</b> losing judges got a comeback (yet).`}</p>
-        <div class="dots" aria-label="${back.length} of ${ready.length}">${ready.map(h => `<i class="${h.d.v ? 'on' : ''}" title="${esc(h.d.c)} (${h.d.y})"></i>`).join('')}</div>
-        <div class="legend"><span class="on">Got a comeback</span><span>Didn't (yet)</span></div>
-        <p class="you" style="margin-top:16px">For comparison: across all Supreme Court dissents, about <b>${per100} in 100</b> losing judges get a comeback.${back.length ? ` On cases like yours it's about <b>${Math.round(rate * 100)} in 100</b>.` : ''}</p>
-        ${back.length ? '' : `<p class="small">That doesn't mean it can't happen. It means no judge who lost on cases like these has been quoted by a later majority yet, in our data through 2020.</p>`}
-        <span class="chip2 ${level}">${verdictText}</span>
-        ${agree === null ? '' : `<p class="you">You guessed <b>${guess === 'yes' ? 'yes' : 'no'}</b>. ${agree ? 'History leans your way.' : 'History leans the other way.'}</p>`}
-      </div>
-      ${back.length ? `<h3 style="font:600 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:6px 0 0">Who got their comeback</h3>
-        <div class="comebacks">${back.slice(0, 6).map(h => {
-          const later = QUOTES[h.d.k] && QUOTES[h.d.k].cites[0];
-          return `<div class="cb"><div class="who">${esc(title(h.d.a, h.d.y))}</div><div class="case">${esc(h.d.c)} (${h.d.y})</div>
-            <div class="arrow">Lost in ${h.d.y} → quoted by the Court <b>${h.d.g} years later</b>${later ? ` in ${esc(later.case)}` : ''}</div></div>`;
-        }).join('')}</div>` : ''}
-      ${recent.length ? `<p class="small">${recent.length} similar dissent${recent.length === 1 ? ' is' : 's are'} too recent to count (written after ${CUT}).</p>` : ''}
-      <details class="how"><summary>How we count this</summary><ul>
-        <li>We find the 20 past dissents most similar to your question.</li>
-        <li>A "comeback" means a later majority of the Court quoted that dissent, at least two years after it lost.</li>
-        <li>Dissents written after ${CUT} are left out, because they haven't had time yet.</li>
-        <li>"Usually" is the share for all dissents written before 2000.</li>
-        <li>Being quoted doesn't always mean the Court agreed. This is a count of what happened before, not a prediction.</li>
-      </ul></details>`;
-  }));
 }
 function renderTime(c){
   const P = $('#p-time');
@@ -595,8 +594,8 @@ function renderTime(c){
       <div class="small" id="tmc" style="padding-bottom:10px"></div>
       <button class="btn ghost" id="tmplay">Play</button></div>
     <input type="range" id="tmr" min="${minY}" max="${maxY}" value="${maxY}" aria-label="Year">
-    <svg class="chart" id="tms" viewBox="0 0 680 ${40 + rows.length * 26}" role="img" aria-label="Each similar dissent from the year written to the year a majority cited it"></svg>
-    <p class="small">Each line runs from the year a dissent was written to the year a majority first cited it. Slide back in time: a dissent only lights up once that citation exists. Before then, nobody could know.</p>`;
+    <svg class="chart" id="tms" viewBox="0 0 680 ${40 + rows.length * 26}" role="img" aria-label="Each similar dissent, and the later majorities that mentioned it"></svg>
+    <p class="small">Each line starts when a dissent was written. Dots are later majorities with a label: <b>gold</b> = adopted or relied on, <b>red</b> = rejected, <b>gray</b> = favorable or only cited. Slide back to hide later treatments on this chart. The other tabs still use all years.</p>`;
   const draw = yr => {
     const W = 680, L = 230, R = 16, x = y => L + (y - minY) / (maxY - minY) * (W - L - R);
     let s = '';
@@ -605,28 +604,31 @@ function renderTime(c){
     let lit = 0;
     rows.forEach((h, i) => {
       const d = h.d, cy = 26 + i * 26;
-      const nm = d.c.length > 34 ? d.c.slice(0, 33) + '…' : d.c;
+      const nm = d.c.length > 26 ? d.c.slice(0, 25) + '…' : d.c;
       const shown = d.y <= yr;
-      const won = d.v && d.f <= yr; if (won) lit++;
+      const seen = h.t.evidence.filter(e => e.citing_year <= yr), won = seen.some(e => AGREE.includes(e.label)); if (won) lit++;
       s += `<text x="${L - 10}" y="${cy + 4}" font-size="12" text-anchor="end" fill="${shown ? 'var(--text)' : 'var(--muted)'}" opacity="${shown ? 1 : .45}">${esc(nm)} (${d.y})</text>`;
       if (!shown) return;
-      const end = d.v ? Math.min(d.f, yr) : yr;
-      s += `<line x1="${x(d.y)}" x2="${x(end)}" y1="${cy}" y2="${cy}" stroke="${won ? 'var(--gold)' : 'var(--line)'}" stroke-width="${won ? 3 : 2}" ${won ? '' : 'stroke-dasharray="4 4"'}/>`;
+      s += `<line x1="${x(d.y)}" x2="${x(yr)}" y1="${cy}" y2="${cy}" stroke="${won ? 'var(--gold)' : 'var(--line)'}" stroke-width="2" ${won ? '' : 'stroke-dasharray="4 4"'}/>`;
       s += `<circle cx="${x(d.y)}" cy="${cy}" r="4" fill="var(--dot)"/>`;
-      if (won) s += `<circle cx="${x(d.f)}" cy="${cy}" r="6" fill="var(--gold)" stroke="var(--ink)" stroke-width="1"/>`;
+      seen.forEach(e => {
+        const col = AGREE.includes(e.label) ? 'var(--gold)' : e.label === 'cited_to_reject' ? 'var(--bad)' : 'var(--muted)';
+        s += `<circle cx="${x(e.citing_year)}" cy="${cy}" r="6" fill="${col}" stroke="var(--ink)" stroke-width="1"><title>${LABELS[e.label].txt}: ${esc(e.citing_name)} (${e.citing_year}, ${madeBy(e)})</title></circle>`;
+      });
     });
+    if (!$('#tms')) return;                              // a new question replaced this chart
     $('#tms').innerHTML = s;
     $('#tmy').textContent = yr;
-    $('#tmc').textContent = `${lit} of ${rows.filter(h => h.d.y <= yr).length} written by ${yr} had been cited by a majority`;
+    $('#tmc').textContent = `${lit} of ${rows.filter(h => h.d.y <= yr).length} written by ${yr} had been adopted or relied on`;
   };
   $('#tmr').addEventListener('input', e => draw(+e.target.value));
   let timer = null;
   $('#tmplay').addEventListener('click', e => {
-    const r = $('#tmr');
+    const r = $('#tmr'), chart = $('#tms');
     if (timer){ clearInterval(timer); timer = null; e.currentTarget.textContent = 'Play'; return; }
     if (+r.value >= maxY) r.value = minY;
     e.currentTarget.textContent = 'Pause';
-    timer = setInterval(() => { if (+r.value >= maxY){ clearInterval(timer); timer = null; $('#tmplay').textContent = 'Play'; return; } r.value = +r.value + 1; draw(+r.value); }, 220);
+    timer = setInterval(() => { if ($('#tms') !== chart){ clearInterval(timer); return; } if (+r.value >= maxY){ clearInterval(timer); timer = null; $('#tmplay').textContent = 'Play'; return; } r.value = +r.value + 1; draw(+r.value); }, 220);
   });
   draw(maxY);
 }

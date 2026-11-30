@@ -39,7 +39,7 @@ def health():
 def ask(body: Ask):
     out = graph.run(body.text[:4000])
     return {k: out.get(k) for k in ("issue", "area", "terms", "hits", "stats", "treatment_stats",
-                                   "summary", "model_used", "steps")}
+                                   "explanation", "summary", "model_used", "steps")}
 
 
 @app.post("/api/influence")      # POST, because dissent ids contain "#"

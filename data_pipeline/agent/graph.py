@@ -33,6 +33,7 @@ class State(TypedDict, total=False):
     hits: list[dict]
     stats: dict
     treatment_stats: dict
+    explanation: str
     summary: str
     model_used: bool
     steps: list[str]
@@ -174,7 +175,7 @@ Facts (JSON): {json.dumps(list(cases.values()))}"""
         text = ask_model(prompt).strip()
         if not text:
             raise ValueError("empty answer")
-        return {"summary": f"{text}\n\n{base}",
+        return {"explanation": text, "summary": f"{text}\n\n{base}",
                 "steps": state["steps"] + [f"{OLLAMA_MODEL} explained the cases; the treatment results come straight from Tool D"]}
     except Exception:
         return {"summary": base, "steps": state["steps"] + ["Wrote a summary from the data, without the model"]}
