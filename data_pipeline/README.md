@@ -27,10 +27,18 @@ Everything below is in `data/` after `git clone`. Load with pandas, e.g. `pd.rea
 | `case_info.json` | case: the question decided and the holding, quoted | agent, Explorer |
 | `explorer_data.json`, `search_index.json` | data for the agent and the Explorer page | agent |
 | `scdb_cites.csv` | docket -> U.S. / S. Ct. citation (2000-2019 gaps) | pipeline |
+| `opinions_split.csv.gz` (Release) | opinion 2000-2020 (majority, dissent, concurrence) with full text and `opinion_key` | influence tool (D): reading later majorities |
+| `opinions_older_split.csv.gz` (Release) | opinion 1955-1999, same columns | influence tool (D) |
+| `citations_all.csv.gz`, `citations_older.csv.gz` (Release) | citation made by an opinion (2000-2020 and 1955-1999) | search scores |
+| `utterances.csv.gz` (Release) | line spoken at oral argument, 2000-2019, with speaker and side | vote prediction |
 
 Keys: `case_id` (ConvoKit id like `2018_17-646`, or `cap_<id>` for 1955-1999 cases) and `opinion_key` (`case_id#n`) link dissents, labels and hits.
 
-**Not in the repo** (too big, not needed for the current scope): full majority/concurrence texts, all citations, and oral-argument transcripts (`utterances.csv`, for the optional hearing analysis). Rebuild them with `./run_all.sh` if you need them.
+**The five `.csv.gz` files marked "Release" are too big for a normal push.** Download them from the repo's GitHub Release **`data-v1`** (Releases, on the right side of the repo page) and put them in `data_pipeline/data/`.
+
+All files come from the same build, so `opinion_key` matches across `dissents`, `opinions_*`, `dissent_labels` (`opinion_key`) and `vindication_hits` (`dissent_key`).
+
+**Not in the repo:** intermediate files (unsplit opinions, raw tables) and the download caches. Rebuild everything with `./run_all.sh` if you need them.
 
 ## Steps
 | Script | What it does | Output (in `data/`) |
