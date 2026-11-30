@@ -12,6 +12,26 @@ python3 -m venv .venv
 ```
 Every step caches its downloads, so reruns skip finished work.
 
+## Data in this repo (no download needed)
+Everything below is in `data/` after `git clone`. Load with pandas, e.g. `pd.read_csv("data/dissents.csv.gz")`.
+
+| File | One row per | Used for |
+|---|---|---|
+| `cases_clean.csv` | case, 2000-2019 (1,409) with winner, # dissents, `date_argued`, `date_decided` | voting analysis |
+| `votes_clean.csv` | justice vote per case, with dates | voting analysis |
+| `case_dates.csv` | Harvard case, 1955-2020: argued / reargued / decided dates | time gating |
+| `dissents.csv.gz` | dissent, 1955-2020 (6,366) with full text | dissent tool (A) |
+| `dissent_labels.csv` | dissent: later majority cites, years to first cite | influence tool (D) |
+| `vindication_hits.csv` | later majority citing a dissent ("(X, J., dissenting)"), with the passage | treatment classifier |
+| `prose_mentions.csv` | later majority discussing a dissent in prose, with the passage (candidates) | treatment classifier |
+| `case_info.json` | case: the question decided and the holding, quoted | agent, Explorer |
+| `explorer_data.json`, `search_index.json` | data for the agent and the Explorer page | agent |
+| `scdb_cites.csv` | docket -> U.S. / S. Ct. citation (2000-2019 gaps) | pipeline |
+
+Keys: `case_id` (ConvoKit id like `2018_17-646`, or `cap_<id>` for 1955-1999 cases) and `opinion_key` (`case_id#n`) link dissents, labels and hits.
+
+**Not in the repo** (too big, not needed for the current scope): full majority/concurrence texts, all citations, and oral-argument transcripts (`utterances.csv`, for the optional hearing analysis). Rebuild them with `./run_all.sh` if you need them.
+
 ## Steps
 | Script | What it does | Output (in `data/`) |
 |---|---|---|

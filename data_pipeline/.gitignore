@@ -1,5 +1,5 @@
 # downloaded / generated data (rebuild with ./run_all.sh)
-data/
+data/*
 *.csv
 
 *.zip
@@ -13,3 +13,16 @@ __pycache__/
 # the labeling sample is small and shared, keep it in git
 !labeling/
 !labeling/*.csv
+
+# ready-to-use data that IS in git (small files; the big ones are in the GitHub Release zip)
+!data/cases_clean.csv
+!data/votes_clean.csv
+!data/case_dates.csv
+!data/dissent_labels.csv
+!data/vindication_hits.csv
+!data/prose_mentions.csv
+!data/case_info.json
+!data/explorer_data.json
+!data/search_index.json
+!data/scdb_cites.csv
+!data/dissents.csv.gz
