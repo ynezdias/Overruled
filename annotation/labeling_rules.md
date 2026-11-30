@@ -1,106 +1,101 @@
 # Labeling Rules: How Later Majorities Treat a Dissent
 
-**Status:** draft for team review. Change anything, then we freeze it before labeling.
+**Status:** v2, proposed final. Once the team agrees, don't change it until
+everyone has finished labeling.
 
 ## What we label
 
-One row of `data/vindication_hits.csv`: a later majority opinion that cites a
-dissent as "(Name, J., dissenting)". Read the `context` column (about 400
-characters before the citation and 200 after). If that isn't enough to decide,
-open the full citing opinion and read the paragraph around the citation.
+The 100 rows in `data_pipeline/labeling/labels_<yourname>.xlsx`. Each row is a
+passage where a later majority opinion may refer to an earlier dissent.
 
-The question for every row: **how much does the later majority use this
-dissent?**
+The question for every row: **how does the later majority treat this dissent?**
 
-## The 4 labels (lowest to highest)
+Read the passage first. If it isn't enough to decide, open the later opinion,
+read the paragraphs around the passage, and write `opened opinion` in `notes`.
+Judge only what the later opinion says, not what you already know about the
+case.
 
-| Label | Meaning | One-line test |
-|---|---|---|
-| **1. Cited** | Mentioned, but not endorsed. Includes citing it to describe the other view, to reject it, or in a list of sources. | Delete the citation and nothing in the majority's argument changes. |
-| **2. Favorable** | Speaks well of the dissent's reasoning, but the case is decided on other grounds. | Approving words, but the reasoning carries no weight in the decision. |
-| **3. Relied on** | The dissent's reasoning supports a step in the majority's argument. | Delete the citation and one step of the argument loses its support. |
-| **4. Adopted** | The dissent's position becomes the Court's holding on that question, often by overruling the case the dissent was written in. | The holding *is* what the dissent argued. |
+## The 6 labels
 
-Plus one extra label, **0. Not usable**, for rows where we can't judge the
-treatment: the pipeline matched the wrong dissent, the text is garbled, or it
-isn't really a citation to a dissent.
+These are the same labels and meanings as the "Labels" tab and the classifier
+in `ml/treatment/classify.py`.
 
-## Relied on vs Adopted (the hard line)
+| Label | Use when the later majority... |
+|---|---|
+| `not_about_this_dissent` | isn't actually referring to this dissent (wrong case, a different opinion, or a false match) |
+| `cited` | mentions the dissent without judging it, e.g. in a list of "see" citations, or for a fact, history or procedure |
+| `cited_to_reject` | mentions the dissent in order to disagree with it |
+| `favorable` | agrees with or praises the dissent, but its own reasoning doesn't depend on it |
+| `relied_on` | uses the dissent's reasoning as one of its own reasons, WITHOUT saying the old majority was wrong |
+| `adopted` | makes the dissent's position the law: says the old majority was wrong on that point (often overrules it) |
 
-Ask two questions in order:
+## Relied on vs adopted
 
-1. **Is the dissent's conclusion now the Court's answer to the question the
-   dissent was about?** If yes, label it **Adopted**.
-2. If not: **Does the majority use the dissent's reasoning as a premise for
-   its own conclusion?** If yes, label it **Relied on**.
+First check that the later Court uses this dissent's reasoning or position. If
+it doesn't, the label is neither `relied_on` nor `adopted`.
 
-In short: **Adopted = the dissent's answer wins. Relied on = the dissent's
-reasoning helps, but on a different or narrower question.**
+If it does, ask: **does the later Court say the original majority was wrong on
+the point the dissent made?**
 
-Signs of **Adopted**:
-- The majority overrules or "abandons" the decision the dissent was written in
-- It says the dissent "was right", "should have controlled" or similar
-- It takes over the dissent's test or rule as the governing standard
+- **Yes:** `adopted`
+- **No:** `relied_on`
 
-Signs of **Relied on**:
-- "As Justice X explained in dissent, ..." followed by a step the majority builds on
-- The dissent's analysis is used for a different legal question than the one
-  it lost on
-- The earlier majority decision is still good law afterwards
+Made-up examples, not from the sample:
 
-**Anchor example (Adopted):** *Lawrence v. Texas* (2003) on Justice Stevens's
-dissent in *Bowers v. Hardwick* (1986): "Justice Stevens' analysis, in our
-view, should have been controlling in Bowers and should control here." The
-Court overrules *Bowers*, so the dissent's answer wins.
+- `relied_on`: "As Justice Doe explained in dissent, notice must come before the
+  hearing. For that reason, the notice here was too late." The old case stands.
+- `adopted`: "Justice Doe's dissent was right. Smith was wrong to excuse late
+  notice, and it is overruled."
 
 ## Edge cases
 
 | Situation | Label |
 |---|---|
-| Dissent cited only to reject it ("we are not persuaded by the dissent in X") | **Cited**, and mark `negative = yes` |
-| Praised ("thoughtful", "persuasive") but the case turns on something else | **Favorable** |
-| Cited in a string of sources ("see A; B; C (X, J., dissenting)") with no discussion | **Cited** |
-| Dissent's reasoning used, AND the old case is overruled on that point | **Adopted** |
-| Overruling, but the majority credits a different opinion, not this dissent | Label this row by how *this* dissent is used, usually **Cited** or **Relied on** |
-| Majority adopts only part of the dissent (one of several arguments) | **Adopted** if that part becomes the holding, else **Relied on** |
-| Cited for a fact, the history or the procedural posture, not for its reasoning | **Cited** |
-| The citing opinion is a plurality, not a true majority | Label as usual and note `plurality` in `notes` |
+| A list of sources with no discussion | `cited` |
+| Used only for a fact, history or procedure | `cited` |
+| Praised, but the Court's reasoning doesn't depend on it | `favorable` |
+| A case is overruled, but the Court credits a different opinion | not `adopted`; label how it treats this dissent |
+| The Court criticizes the old majority, then quotes the dissent with approval | not `cited_to_reject` |
+| The Court accepts only part of the dissent | `adopted` if it says the old majority was wrong on that part; otherwise label how it uses that part |
+| Garbled text, and the opinion doesn't help | `not_about_this_dissent`, and write `unusable` in `notes` |
+| The later opinion is a plurality, not a full majority | label as usual, and write `plurality` in `notes` |
 
-**Tie-break:** if you're stuck between two labels, pick the **lower** one and
-write why in `notes`.
+Words like "overrule" and "adopt" can be about something else. Check what they
+refer to.
 
-**Don't trust the cue columns.** `agree_cue` and `disagree_cue` are keyword
-hints from the pipeline, not answers. Words like "overrule" or "adopt" can
-appear for reasons that have nothing to do with the dissent.
+**Tie-break:** if you're stuck between two labels, choose the one that comes
+first here: `cited_to_reject`, `cited`, `favorable`, `relied_on`, `adopted`.
+Use `not_about_this_dissent` only for a wrong match or unusable text, never to
+break a tie.
 
-## How to record a label
+## How to fill in the sheet
 
-One row per labeled citation, in `annotation/labels_<yourname>.csv`:
-
-| Column | What to write |
-|---|---|
-| `hit_id` | Row number in `vindication_hits.csv` |
-| `label` | 0 to 4 |
-| `negative` | yes / no (did the majority reject the dissent?) |
-| `evidence` | The few words that decided it, copied from the opinion |
-| `full_text` | yes if you had to open the full opinion |
-| `notes` | Anything unclear |
+- `label`: pick from the dropdown. Fill in all 100 rows.
+- `confidence (1-3)`: 1 = guessing, 2 = fairly sure, 3 = certain
+- `notes`: anything unclear, plus the notes mentioned above
 
 ## Process
 
-1. **Pilot sample:** about 50 rows, half from rows with `agree_cue = True` and
-   half random, so we see enough of the rare high labels.
-2. **Two people** label the same 50 **separately**, without discussing them.
-3. **Agreement:** compute Cohen's kappa (weighted, since the labels are
-   ordered). Target: 0.6 or higher.
-4. **Discuss every disagreement**, fix these rules, and record what changed.
-5. If kappa is below target, repeat steps 1-4 with a new 50.
-6. **Then split** the remaining rows, and keep about 10% double-labeled to
-   report final agreement.
+1. All three of us label the same 100 rows **separately**. Don't use AI, look at
+   the classifier's answers, or compare labels until everyone is done.
+2. Put all three finished files in `data_pipeline/labeling/` and run
+   `agreement.py`. It needs three complete files: ignore its kappa values if any
+   file is blank or only partly filled in.
+3. Keep the original files. Report agreement (Cohen's and Fleiss' kappa) from
+   these first labels, before any discussion.
+4. Discuss every disagreement and save the agreed labels in a **separate** file.
+   `ml/treatment/evaluate.py` doesn't read that file yet. It uses the most common
+   label and breaks ties automatically, so it needs an update before we report
+   final scores.
 
-## Open questions for the team
+## What to say when we report results
 
-- Should "rejected" be its own label instead of Cited + `negative = yes`?
-- Is a 600-character `context` window enough, or should the pipeline save a
-  longer one?
-- Who are the two labelers for the pilot?
+- The 100 rows aren't a simple random sample: 60 citation matches and 40 prose
+  mentions, including a few pairs picked by hand. Report scores as results on
+  this sample only, with the number of rows per label.
+- Show results with and without the hand-picked pairs. Use them as examples,
+  not as proof that the classifier works on new cases.
+- People start with a short passage and can open the opinion. By default, the
+  classifier gets a wider passage. Say so in the report.
+- If anyone used the v1 rules or has seen a sample row discussed, tell the team.
+  V1 used a pair from the sample as an example, so note that in the report.
