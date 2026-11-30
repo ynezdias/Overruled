@@ -34,6 +34,8 @@ body{background:var(--paper);color:var(--text);font:16px/1.55 var(--sans);margin
 .brand{font:500 20px var(--serif);color:var(--text);text-decoration:none}
 .brand span{color:var(--gold-strong)}
 .topnote{font-size:13px;color:var(--muted)}
+.topright{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-end;align-items:center}
+.top select{font:500 13px var(--sans);color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
 button{font:inherit}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
@@ -222,7 +224,7 @@ footer .wrap{padding-block:16px 28px}
 
 <div class="wrap top">
   <a class="brand" href="#" id="home">Overruled, <span>Eventually</span></a>
-  <span class="topnote" id="loadnote">Loading dissents…</span>
+  <span class="topright"><label class="topnote" for="asof">Known through <select id="asof"></select></label><span class="topnote" id="loadnote">Loading dissents…</span></span>
 </div>
 
 <main>
@@ -285,9 +287,11 @@ const ready = Promise.all([
 }).catch(() => { $('#loadnote').textContent = 'Could not load the data. Reload the page.'; });
 
 /* ---------- the agent (open-source model via Ollama, see agent/graph.py) ---------- */
-async function askAgent(text){
+const LAST = 2020;                                      // last year in our data
+let shownYear = LAST;                                   // the year used by the results on screen
+async function askAgent(text, year){
   try {
-    const r = await fetch('api/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text})});
+    const r = await fetch('api/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, as_of: year < LAST ? `${year + 1}-01-01` : null})});
     if (!r.ok) throw new Error(r.status);
     return await r.json();
   } catch(e){ return null; }
@@ -302,7 +306,7 @@ const LABELS = {                                        // strongest first
   cited_to_reject: {txt:'Rejected',   cls:'rej',  say:'rejected that dissent'},
 };
 const STATUS = {
-  none_found: {txt:'No later reference found', cls:'no',   long:'We found no later majority that refers to this dissent (in our data, through 2020).'},
+  none_found: {txt:'No later reference found', cls:'no',   long:'We found no later majority that refers to this dissent (in our data, through YEAR).'},
   unclear:    {txt:'Unclear',                  cls:'soon', long:'A later majority refers to this dissent, but we can’t tell how it was treated.'},
   not_ready:  {txt:'Not fully checked',        cls:'soon', long:'We haven’t finished checking this one. That doesn’t mean it was rejected.'},
 };
@@ -317,7 +321,7 @@ function evidenceBlock(e){
     ${e.quote ? `<q>“${esc(e.quote)}”</q>` : ''}</div>`;
 }
 function treatmentBlock(t){
-  if (t.status !== 'treated') return `<p class="a"><span class="pill ${look(t).cls}">${look(t).txt}</span> ${look(t).long}</p>`;
+  if (t.status !== 'treated') return `<p class="a"><span class="pill ${look(t).cls}">${look(t).txt}</span> ${look(t).long.replace('YEAR', shownYear)}</p>`;
   const best = t.evidence.find(e => e.label === t.label), rest = t.evidence.filter(e => e !== best);
   return evidenceBlock(best)
     + (rest.length ? `<details class="how"><summary>${rest.length} other later case${rest.length === 1 ? '' : 's'}</summary>${rest.map(evidenceBlock).join('')}</details>` : '')
@@ -327,22 +331,22 @@ const STOP = new Set('a an the and or but if of to in on at by for with from is 
 // everyday words -> the terms courts use (used only when the agent isn't available)
 const LEGAL = [
   [/same crime|twice|again for|second prosecution|both prosecute|tried again/, ['double jeopardy','jeopardy','separate sovereigns','successive prosecution','same offense']],
-  [/warrant|search|police|phone|home|car|privacy/, ['fourth amendment','probable cause','unreasonable searches','warrantless search','exclusionary rule','expectation privacy']],
-  [/death penalty|execut|capital/, ['death penalty','capital punishment','cruel unusual','eighth amendment','death sentence']],
-  [/teen|juvenile|under 18|under eighteen|youth/, ['juvenile','juveniles','juvenile offenders','minors','under 18','youth']],
+  [/warrants?\b|warrantless|search(?:es|ed|ing)?\b|police|(?:tele|cell|smart)?phones?\b|homes?\b|cars?\b|privacy/, ['fourth amendment','probable cause','unreasonable searches','warrantless search','exclusionary rule','expectation privacy']],
+  [/death penalty|execut(?:ed?|ions?|ing)\b|capital (?:punishment|crimes?|murder|offenses?|cases?|sentenc)/, ['death penalty','capital punishment','cruel unusual','eighth amendment','death sentence']],
+  [/teen(?:s|aged?|agers?)?\b|juvenile|under 18|under eighteen|youth/, ['juvenile','juveniles','juvenile offenders','minors','under 18','youth']],
   [/cruel|punish|sentence|prison/, ['cruel unusual','eighth amendment','punishment','sentencing']],
-  [/race|racial|minority|affirmative|diversity/, ['equal protection','racial classifications','strict scrutiny','affirmative action','race-conscious']],
+  [/races?\b|racial|racis[mt]|minority|minorities|affirmative action|diversity/, ['equal protection','racial classifications','strict scrutiny','affirmative action','race-conscious']],
   [/jury|unanimous|verdict/, ['jury trial','unanimous verdict','sixth amendment','unanimity']],
-  [/lawyer|attorney|counsel/, ['right counsel','sixth amendment','assistance counsel']],
-  [/speech|protest|press|newspaper|flag|offensive/, ['first amendment','free speech','freedom speech','content-based']],
-  [/religio|church|prayer|god/, ['establishment clause','free exercise','religion']],
-  [/vote|voting|election|district/, ['voting rights','apportionment','equal protection','political question']],
-  [/gun|firearm|weapon/, ['second amendment','firearms','bear arms']],
+  [/lawyers?\b|attorneys?\b|counsel\b/, ['right counsel','sixth amendment','assistance counsel']],
+  [/speech|protest|press\b|newspaper|flags?\b|offensive|video games?\b/, ['first amendment','free speech','freedom speech','content-based']],
+  [/religio|church|prayer|god\b/, ['establishment clause','free exercise','religion']],
+  [/votes?\b|voters?\b|voting|elections?\b|districts?\b/, ['voting rights','apportionment','equal protection','political question']],
+  [/guns?\b|firearm|weapon/, ['second amendment','firearms','bear arms']],
   [/abortion|pregnan/, ['abortion','privacy','due process']],
-  [/marri|gay|same-sex/, ['marriage','due process','equal protection','fundamental right']],
+  [/marri|gay\b|same-sex/, ['marriage','due process','equal protection','fundamental right']],
   [/silent|confess|interrogat|miranda/, ['self-incrimination','miranda','custodial interrogation','fifth amendment']],
-  [/immigra|deport|alien/, ['deportation','aliens','immigration','removal']],
-  [/employ|fired|job|workplace|discriminat/, ['title vii','employment discrimination','discrimination']],
+  [/immigra|deport|aliens?\b/, ['deportation','aliens','immigration','removal']],
+  [/employ|fired\b|jobs?\b|workplace|discriminat/, ['title vii','employment discrimination','discrimination']],
   [/agency|regulat|deference/, ['agency interpretation','deference','administrative','statutory interpretation']],
 ];
 function localTerms(text){
@@ -350,11 +354,11 @@ function localTerms(text){
   const w = low.match(/[a-z][a-z'-]{2,}/g) || [];
   const keep = w.filter(x => !STOP.has(x));
   const bi = keep.slice(1).map((x, i) => keep[i] + ' ' + x);
-  const extra = LEGAL.filter(([re]) => re.test(low)).flatMap(([, t]) => t);
+  const extra = LEGAL.filter(([re]) => new RegExp('\\b(?:' + re.source + ')').test(low)).flatMap(([, t]) => t);
   return [...new Set([...extra, ...extra, ...keep, ...bi])];
 }
 /* ---------- search our data ---------- */
-function search(terms){
+function search(terms, year){
   const q = new Map();
   const legal = new Set(LEGAL.flatMap(([, t]) => t));
   for (const t of terms){
@@ -365,6 +369,7 @@ function search(terms){
   }
   const scored = [];
   for (const d of DOCS){
+    if (d.y > year) continue;
     let s = 0; const hit = [];
     for (const [k, w] of q){ const v = d.t[k]; if (v){ s += v * (IDX[k] || 1) * w; hit.push(k); } }
     if (s > 0) scored.push({d, s, hit});
@@ -383,16 +388,17 @@ function stepList(){
 }
 async function ask(text){
   text = text.trim(); if (!text || running) return;
+  const year = +$('#asof').value;
   running = true; setSend();
   $('#landing').hidden = true; $('#work').hidden = false;
   const msgs = $('#msgs');
-  const u = document.createElement('div'); u.className = 'msg-user'; u.textContent = text; msgs.append(u);
+  const u = document.createElement('div'); u.className = 'msg-user'; u.textContent = year < LAST ? `${text} (known through ${year})` : text; msgs.append(u);
   const bot = document.createElement('div'); bot.className = 'msg-bot'; msgs.append(bot);
   const S = stepList(); bot.append(S.ul);
   $('#results').innerHTML = '';
 
   const s1 = S.add('Reading your case');
-  const a = await askAgent(text);
+  const a = await askAgent(text, year);
   await ready;
   let parsed, hits;
   if (a){
@@ -402,10 +408,10 @@ async function ask(text){
     S.done(s1, a.model_used ? `Read it as: ${a.area || 'a legal question'} (open-source model, running locally)` : 'Matched your own words (the local model isn\u2019t running)', !a.model_used);
   } else {
     parsed = {fallback:true, issue:text, area:'', terms:localTerms(text)};
-    hits = DOCS.length ? search(parsed.terms).map(h => ({...h, t: NOT_READY})) : [];
+    hits = DOCS.length ? search(parsed.terms, year).map(h => ({...h, t: NOT_READY})) : [];
     S.done(s1, 'Matched your own words (agent server not running)', true);
   }
-  const s2 = S.add(`Searching ${DOCS.length.toLocaleString('en-US')} past dissents`);
+  const s2 = S.add(`Searching ${DOCS.filter(d => d.y <= year).length.toLocaleString('en-US')} past dissents`);
   if (!DOCS.length){ S.done(s2, 'The data did not load. Reload the page.', true); running = false; setSend(); return; }
   S.done(s2, hits.length ? `Found ${hits.length} similar dissents` : 'No close matches found', !hits.length);
   const s3 = S.add('Checking how later majorities treated them');
@@ -413,7 +419,8 @@ async function ask(text){
   const labeled = hits.filter(h => h.t.status === 'treated').length, waiting = hits.filter(h => h.t.status === 'not_ready').length;
   S.done(s3, `${labeled} of ${hits.length} have a label` + (waiting ? ` (${waiting} not fully checked)` : ''), waiting > 0);
 
-  current = {text, parsed, hits};
+  shownYear = year;
+  current = {text, parsed, hits, year};
   bot.append(answerCard(current));
   renderResults(current);
   running = false; setSend();
@@ -435,7 +442,7 @@ function answerCard(c){
   div.innerHTML = `
     ${c.parsed.fallback ? '' : `<span class="tag ai">Agent's reading · AI-written, check the cases</span><div class="issue">${esc(c.parsed.issue)}</div>${c.parsed.explanation ? `<p style="margin-top:8px">${esc(c.parsed.explanation)}</p>` : ''}<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">`}
     <span class="tag data">From our data and Tool D</span>
-    <p>The closest dissents are ${top}.</p>
+    <p>${c.year < LAST ? `Using only what was known through <b>${c.year}</b>. ` : ''}The closest dissents are ${top}.</p>
     ${parts.length ? `<p>Strongest treatment found for each of the ${c.hits.length}: ${parts.join(', ')}${n.unknown ? `, and ${n.unknown} with no label` : ''}. Most labels are AI-made, so check the quotes.</p>`
                    : '<p>None of these has a treatment label we can show.</p>'}
     ${best ? `<p><b>${LABELS[best.t.label].txt}:</b> ${esc(title(best.d.a, best.d.y))} in <i>${esc(best.d.c)}</i> (${best.d.y}), by <i>${esc(best.t.citing_name)}</i> (${best.t.citing_year}).</p>` : ''}`;
@@ -449,7 +456,7 @@ function renderResults(c){
   if (!c.hits.length){ R.innerHTML = '<p class="empty">No results to show yet.</p>'; return; }
   R.innerHTML = `
     <h2>${esc(c.parsed.fallback ? 'Dissents similar to your case' : c.parsed.issue)}</h2>
-    <div class="small">${c.hits.length} similar dissents${c.parsed.area ? ' · ' + esc(c.parsed.area) : ''}</div>
+    <div class="small">${c.hits.length} similar dissents${c.year < LAST ? ` · known through ${c.year}` : ''}${c.parsed.area ? ' · ' + esc(c.parsed.area) : ''}</div>
     <div class="tabs" role="tablist">
       <button role="tab" data-t="explore">Explore</button>
       <button role="tab" data-t="win">What happened next?</button>
@@ -589,13 +596,13 @@ function renderWin(c){
 function renderTime(c){
   const P = $('#p-time');
   const rows = c.hits.slice().sort((a, b) => a.d.y - b.d.y);
-  const minY = Math.min(1955, ...rows.map(h => h.d.y)), maxY = 2020;
+  const minY = Math.min(1955, ...rows.map(h => h.d.y)), maxY = c.year;
   P.innerHTML = `<div class="tmhead"><div class="tmyear" id="tmy">${maxY}</div>
       <div class="small" id="tmc" style="padding-bottom:10px"></div>
       <button class="btn ghost" id="tmplay">Play</button></div>
     <input type="range" id="tmr" min="${minY}" max="${maxY}" value="${maxY}" aria-label="Year">
     <svg class="chart" id="tms" viewBox="0 0 680 ${40 + rows.length * 26}" role="img" aria-label="Each similar dissent, and the later majorities that mentioned it"></svg>
-    <p class="small">Each line starts when a dissent was written. Dots are later majorities with a label: <b>gold</b> = adopted or relied on, <b>red</b> = rejected, <b>gray</b> = favorable or only cited. Slide back to hide later treatments on this chart. The other tabs still use all years.</p>`;
+    <p class="small">Each line starts when a dissent was written. Dots are later majorities with a label: <b>gold</b> = adopted or relied on, <b>red</b> = rejected, <b>gray</b> = favorable or only cited. This slider only changes this chart. To change the search, the answer and every tab, use “Known through” at the top.</p>`;
   const draw = yr => {
     const W = 680, L = 230, R = 16, x = y => L + (y - minY) / (maxY - minY) * (W - L - R);
     let s = '';
@@ -634,7 +641,9 @@ function renderTime(c){
 }
 
 /* ---------- inputs ---------- */
-function setSend(){ $('#send1').disabled = running || !$('#q1').value.trim(); $('#send2').disabled = running || !$('#q2').value.trim(); }
+for (let y = LAST; y >= 1960; y--) $('#asof').add(new Option(y, y));
+$('#asof').addEventListener('change', () => { if (!$('#work').hidden && current) ask(current.text); });   // ask again with the new year
+function setSend(){ $('#asof').disabled = running; $('#send1').disabled = running || !$('#q1').value.trim(); $('#send2').disabled = running || !$('#q2').value.trim(); }
 ['#q1', '#q2'].forEach(id => {
   const t = $(id);
   t.addEventListener('input', () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; setSend(); });
@@ -643,7 +652,7 @@ function setSend(){ $('#send1').disabled = running || !$('#q1').value.trim(); $(
 $('#form1').addEventListener('submit', e => { e.preventDefault(); ask($('#q1').value); });
 $('#form2').addEventListener('submit', e => { e.preventDefault(); ask($('#q2').value); });
 $('#chips').querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { $('#q1').value = b.textContent; setSend(); ask(b.textContent); }));
-$('#home').addEventListener('click', e => { e.preventDefault(); if (running) return; $('#msgs').innerHTML = ''; $('#results').innerHTML = ''; $('#work').hidden = true; $('#landing').hidden = false; $('#q1').value = ''; setSend(); });
+$('#home').addEventListener('click', e => { e.preventDefault(); if (running) return; current = null; $('#msgs').innerHTML = ''; $('#results').innerHTML = ''; $('#work').hidden = true; $('#landing').hidden = false; $('#q1').value = ''; setSend(); });
 </script>
 </body>
 </html>

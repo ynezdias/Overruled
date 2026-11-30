@@ -27,6 +27,7 @@ OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen2.5:7b")
 
 class State(TypedDict, total=False):
     question: str
+    as_of: str | None      # only use what was known before this date's year (None = all years)
     issue: str
     area: str
     terms: list[str]
@@ -86,8 +87,10 @@ Description: \"\"\"{q[:2000]}\"\"\""""
 
 
 def search(state: State) -> State:
-    hits = search_dissents(state["terms"])
-    return {"hits": hits, "steps": state["steps"] + [f"Searched 6,366 past dissents: {len(hits)} similar"]}
+    as_of = state.get("as_of")
+    hits = search_dissents(state["terms"], as_of=as_of)
+    when = f" from before {as_of[:4]}" if as_of else ""
+    return {"hits": hits, "steps": state["steps"] + [f"Searched past dissents{when}: {len(hits)} similar"]}
 
 
 # strongest first, in plain words
@@ -96,7 +99,7 @@ PLAIN = [("adopted", "adopted"), ("relied_on", "relied on"), ("favorable", "ment
 
 
 def check_treatment(state: State) -> State:
-    hits = add_treatments(state["hits"])
+    hits = add_treatments(state["hits"], state.get("as_of"))
     ts = treatment_stats(hits)
     found = sum(ts["by_label"].values())
     step = f"Checked how later majorities treated them: {found} of {ts['n_similar']} have a supported label"
@@ -106,7 +109,7 @@ def check_treatment(state: State) -> State:
 
 
 def check_vindication(state: State) -> State:
-    stats = vindication_stats(state["hits"])
+    stats = vindication_stats(state["hits"], state.get("as_of"))
     return {"stats": stats,
             "steps": state["steps"] + [f"{stats['n_vindicated']} of {stats['n_similar']} were later cited by a majority"]}
 
@@ -116,7 +119,8 @@ def _plain_summary(state: State) -> str:
     if not hits:
         return "None of the dissents in our data match this. Try describing the case with the words a court would use."
     names = list(dict.fromkeys(f"{h['case']} ({h['year']})" for h in hits))[:3]
-    text = f"The closest past dissents are {', '.join(names)}."
+    text = f"Using only what was known before {state['as_of'][:4]}: " if state.get("as_of") else ""
+    text += f"The closest past dissents are {', '.join(names)}."
     ts = state["treatment_stats"]
     parts = [f"{ts['by_label'][k]} {words}" for k, words in PLAIN if ts["by_label"].get(k)]
     if parts:
@@ -202,8 +206,8 @@ def build():
 AGENT = build()
 
 
-def run(question: str) -> dict:
-    return AGENT.invoke({"question": question})
+def run(question: str, as_of: str | None = None) -> dict:
+    return AGENT.invoke({"question": question, "as_of": as_of})
 
 
 if __name__ == "__main__":

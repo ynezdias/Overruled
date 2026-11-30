@@ -81,3 +81,11 @@ def test_only_keyword_rows_are_removed_from_the_cache(tmp_path, monkeypatch):
     monkeypatch.setattr(precompute.tool, "CACHE", f)
     assert precompute.drop_keyword_rows() == 1
     assert list(pd.read_csv(f)["citing_case"]) == ["b"]
+
+
+def test_precompute_needs_the_full_opinions(tmp_path, monkeypatch):
+    monkeypatch.setattr(precompute, "DATA", tmp_path)
+    assert precompute.missing_opinions() == list(precompute.OPINIONS)
+    for f in precompute.OPINIONS:
+        (tmp_path / f).touch()
+    assert precompute.missing_opinions() == []

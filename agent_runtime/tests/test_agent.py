@@ -90,3 +90,44 @@ def test_missing_answers_are_reported_as_not_checked(monkeypatch):
 def test_no_hits_still_works():
     r = web.post("/api/ask", json={"text": "zzzz"}).json()
     assert r["hits"] == [] and r["summary"]
+
+
+def test_date_filter_hides_the_future_everywhere():
+    def run(as_of):
+        return web.post("/api/ask", json={"text": "jeopardy", "as_of": as_of}).json()
+    out = run("1980-06-01")                       # only years before 1980
+    assert [h["key"] for h in out["hits"]] == ["a#1", "b#1"]        # c#1 was written in 1990
+    a = out["hits"][0]
+    assert (a["vindicated"], a["first_cited"], a["years_to_vindication"], a["n_majority_cites"]) == (False, None, None, 0)
+    assert all(h["treatment"]["status"] == "none_found" for h in out["hits"])
+    assert out["stats"]["n_vindicated"] == 0 and out["stats"]["base_rate_pre2000"] is None
+    assert "known before 1980" in out["summary"]
+    for future in ("Later v. One", "Later v. Two", "Quiet v. State"):
+        assert future not in json.dumps(out)
+    assert run("1981-01-01")["hits"][0]["treatment"]["label"] == "cited_to_reject"
+    assert len(run(None)["hits"]) == 3
+
+
+def test_changing_the_future_does_not_change_past_results(monkeypatch):
+    before = graph.run("jeopardy", "1980-01-01")
+    changed = [{**d, "v": 1, "f": 2010, "g": 2010 - d["y"], "n": 9} for d in graph.search_dissents.__globals__["DOCS"]]
+    monkeypatch.setitem(graph.search_dissents.__globals__, "DOCS", changed)
+    monkeypatch.setattr("data_tools.load", lambda: {"complete": True, "dissents": {
+        "a#1": [{"citing_case": "x", "citing_name": "Future", "citing_year": 2010, "label": "adopted",
+                 "confidence": 1.0, "source": "llm", "quote": "q"}]}})
+    assert graph.run("jeopardy", "1980-01-01") == before
+
+
+def test_words_match_whole_words():
+    from data_tools import plain_terms
+    def has(text, term):
+        return term in plain_terms(text)
+    for text, wrong in [("Can Medicare deny payment?", "fourth amendment"), ("Is this executive order valid?", "death penalty"),
+                        ("Is there a capital gains tax?", "death penalty"), ("The Fourteenth Amendment", "juvenile"),
+                        ("A personal injury claim", "jury trial"), ("Is the research valid?", "fourth amendment")]:
+        assert not has(text, wrong), text
+    for text, right in [("Can police search my cars?", "fourth amendment"), ("my cellphone", "fourth amendment"),
+                        ("Can a teenager be executed?", "death penalty"), ("Can a teenager be executed?", "juvenile"),
+                        ("capital punishment", "death penalty"), ("Can I be tried twice?", "double jeopardy"),
+                        ("A jury must agree", "jury trial"), ("video games", "first amendment")]:
+        assert has(text, right), text

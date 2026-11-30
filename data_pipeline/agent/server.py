@@ -23,6 +23,7 @@ app = FastAPI(title="Overruled, Eventually agent")
 
 class Ask(BaseModel):
     text: str
+    as_of: date | None = None     # only use dissents and later cases from before this date's year
 
 
 class InfluenceAsk(BaseModel):
@@ -37,8 +38,8 @@ def health():
 
 @app.post("/api/ask")
 def ask(body: Ask):
-    out = graph.run(body.text[:4000])
-    return {k: out.get(k) for k in ("issue", "area", "terms", "hits", "stats", "treatment_stats",
+    out = graph.run(body.text[:4000], str(body.as_of) if body.as_of else None)
+    return {k: out.get(k) for k in ("as_of", "issue", "area", "terms", "hits", "stats", "treatment_stats",
                                    "explanation", "summary", "model_used", "steps")}
 
 
