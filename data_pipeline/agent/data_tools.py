@@ -21,12 +21,12 @@ if str(ROOT) not in sys.path:
 from agent_runtime.influence import cutoff_year, influence, load  # noqa: E402
 from ml.config import DATA  # noqa: E402
 
-_index = json.loads((DATA / "search_index.json").read_text())
+_index = json.loads((DATA / "search_index.json").read_text(encoding="utf-8"))
 IDF = _index["idf"]
 DOCS = _index["docs"]          # k=id, c=case, y=year, a=author, v=vindicated, g=gap, f=first cited, n=#cites, t=terms, x=excerpt
-QUOTES = {v["id"]: v for v in json.loads((DATA / "explorer_data.json").read_text())["vind"]}
+QUOTES = {v["id"]: v for v in json.loads((DATA / "explorer_data.json").read_text(encoding="utf-8"))["vind"]}
 _ci = DATA / "case_info.json"      # {case_id: {"q": question decided, "h": holding}} quoted from majority opinions
-CASE_INFO = json.loads(_ci.read_text()) if _ci.exists() else {}
+CASE_INFO = json.loads(_ci.read_text(encoding="utf-8")) if _ci.exists() else {}
 
 _old = [d for d in DOCS if d["y"] < 2000]
 BASE_RATE = sum(d["v"] for d in _old) / len(_old)   # share of pre-2000 dissents later cited by a majority

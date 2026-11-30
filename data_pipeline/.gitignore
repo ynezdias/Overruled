@@ -24,5 +24,6 @@ __pycache__/
 !data/case_info.json
 !data/explorer_data.json
 !data/search_index.json
+!data/treatments.json
 !data/scdb_cites.csv
 !data/dissents.csv.gz
