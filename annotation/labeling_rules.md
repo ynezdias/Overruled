@@ -5,8 +5,13 @@ everyone has finished labeling.
 
 ## What we label
 
-The 100 rows in `data_pipeline/labeling/labels_<yourname>.xlsx`. Each row is a
+Your 50 rows in `data_pipeline/labeling/labels_<yourname>.xlsx`. Each row is a
 passage where a later majority opinion may refer to an earlier dissent.
+
+The sample has 100 rows. Each of us labels 50: the same 25 rows for all three
+(to measure agreement), plus 25 rows only we label, so every row gets a label.
+`data_pipeline/labeling/labeling_split.csv` lists each person's row ids. Leave
+the other rows in your file blank.
 
 The question for every row: **how does the later majority treat this dissent?**
 
@@ -70,17 +75,17 @@ break a tie.
 
 ## How to fill in the sheet
 
-- `label`: pick from the dropdown. Fill in all 100 rows.
+- `label`: pick from the dropdown. Fill in your 50 rows from `labeling_split.csv`.
 - `confidence (1-3)`: 1 = guessing, 2 = fairly sure, 3 = certain
 - `notes`: anything unclear, plus the notes mentioned above
 
 ## Process
 
-1. All three of us label the same 100 rows **separately**. Don't use AI, look at
+1. Each of us labels our own 50 rows **separately**. Don't use AI, look at
    the classifier's answers, or compare labels until everyone is done.
 2. Put all three finished files in `data_pipeline/labeling/` and run
-   `agreement.py`. It needs three complete files: ignore its kappa values if any
-   file is blank or only partly filled in.
+   `agreement.py`. It measures agreement on the 25 shared rows, and prints no
+   kappa until all three people have finished their 50 rows.
 3. Keep the original files. Report agreement (Cohen's and Fleiss' kappa) from
    these first labels, before any discussion.
 4. Discuss every disagreement and save the agreed labels in a **separate** file.

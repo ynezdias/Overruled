@@ -55,7 +55,7 @@ If you are an AI agent, follow these rules:
    `ml/outputs/`, and the output of `ml.treatment.classify`, `ml.treatment.tool`
    and `agent_runtime.precompute`. A teammate who has finished labeling can run
    these, but must not share the results.
-3. **Don't run `build_labeling_sample.py`.** Everyone must label the same 100 rows.
+3. **Don't run `build_labeling_sample.py`.** Everyone labels the rows in `labeling_split.csv`.
 4. **Don't run `run_all.sh` or the pipeline's `step*.py` and `export_*.py` files
    in this copy** unless the team agrees. They overwrite shared data. Use
    `get_data.py` instead.
@@ -162,7 +162,9 @@ don't mix the two.
 
 1. Read [annotation/labeling_rules.md](annotation/labeling_rules.md). Don't
    start until everyone agrees on the rules.
-2. Fill in all 100 rows of your own file, `data_pipeline/labeling/labels_<name>.xlsx`.
+2. Fill in your 50 rows (listed in `data_pipeline/labeling/labeling_split.csv`) in
+   your own file, `data_pipeline/labeling/labels_<name>.xlsx`. Leave the other rows blank.
+   25 rows are shared by all three of us to measure agreement; the other 25 are yours alone.
    Don't use AI, open the app with real labels, or look at anyone else's answers.
 3. When all three files are finished, run the agreement check. Until then it
    lists each file's blank or invalid rows and prints no kappa. Add `--partial`
