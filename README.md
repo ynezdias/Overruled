@@ -164,8 +164,9 @@ don't mix the two.
    start until everyone agrees on the rules.
 2. Fill in all 100 rows of your own file, `data_pipeline/labeling/labels_<name>.xlsx`.
    Don't use AI, open the app with real labels, or look at anyone else's answers.
-3. When all three files are finished, run the agreement check. If any file is
-   blank, it crashes, and any kappa it prints first means nothing.
+3. When all three files are finished, run the agreement check. Until then it
+   lists each file's blank or invalid rows and prints no kappa. Add `--partial`
+   for a preliminary look at rows labeled so far (don't report those numbers).
 4. Discuss the disagreements. Keep everyone's original files, and save the
    agreed labels in a separate file.
 
