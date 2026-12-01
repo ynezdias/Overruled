@@ -89,3 +89,13 @@ def test_precompute_needs_the_full_opinions(tmp_path, monkeypatch):
     for f in precompute.OPINIONS:
         (tmp_path / f).touch()
     assert precompute.missing_opinions() == []
+
+
+def test_one_failed_label_does_not_affect_other_dissents():
+    failed = row(1990, "", source="", conf=0, quote="")
+    dissents = {"bad#1": [failed], "good#1": [row(1990, "cited")]}
+    r = {"complete": precompute.covers_all(["bad#1", "good#1"], dissents), "dissents": dissents}
+    assert influence("bad#1", None, r)["status"] == "not_ready"
+    assert influence("good#1", None, r)["label"] == "cited"
+    assert influence("no_references#1", None, r)["status"] == "none_found"
+    assert not precompute.covers_all(["bad#1", "not_run#1"], dissents)

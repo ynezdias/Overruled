@@ -133,6 +133,9 @@ second one fails if you run them together.
 - `precompute` covers 593 dissents and 845 later references, so it can take
   hours. You can stop it and run it again later. It saves the labels in
   `treatments.json`.
+- If the AI can't label a reference, it stays blank. A dissent with no other
+  label we can show then says "Not fully checked". Other dissents aren't
+  affected. Running `precompute` again retries the blank ones.
 - Both AI commands reuse old answers. After changing the model or prompt, move
   `ml/outputs/` somewhere else first.
 - Run `precompute` before opening *Bowers* with `ml.treatment.tool`. If Ollama

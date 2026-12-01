@@ -64,6 +64,15 @@ def clean(e) -> dict:
     return row
 
 
+def covers_all(keys, dissents: dict) -> bool:
+    """True when every dissent with a later reference has been run.
+
+    A reference the AI couldn't label doesn't change this. influence.py already shows
+    that one dissent as not fully checked, and it must not affect all the others.
+    """
+    return set(keys) <= set(dissents)
+
+
 def save(results: dict) -> None:
     tmp = RESULTS.with_suffix(".tmp")
     tmp.write_text(json.dumps(results, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
@@ -105,7 +114,7 @@ def main() -> None:
                 raise SystemExit("Ollama stopped. Finished answers are saved; start Ollama and rerun.")
 
     rows = [e for v in results["dissents"].values() for e in v]
-    results["complete"] = set(all_keys) <= set(results["dissents"]) and all(e["label"] for e in rows)
+    results["complete"] = covers_all(all_keys, results["dissents"])
     save(results)
     print(f"\n{len(results['dissents'])} of {len(all_keys)} dissents, {len(rows)} references, "
           f"{sum(not e['label'] for e in rows)} not labeled yet -> {RESULTS}")
