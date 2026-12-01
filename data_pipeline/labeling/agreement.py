@@ -5,6 +5,10 @@ Put the filled-in files in data_pipeline/labeling/ (labels_akshara.xlsx,
 labels_ynez.xlsx, labels_sanjavan.xlsx), then from the main project folder:
     python data_pipeline/labeling/agreement.py
 
+If labeling_split.csv is here, each person only labels their own rows from it
+(e.g. 50 each: 25 shared by all three + 25 each alone), and agreement is measured
+on the shared rows. Without it, everyone labels all rows.
+
 It first checks every file. If a file is missing, blank, unreadable or not
 finished, it says which rows are left and stops WITHOUT printing kappa, because
 kappa from unfinished files means nothing.
@@ -13,6 +17,7 @@ kappa from unfinished files means nothing.
     --dir PATH  read the label files from another folder (for testing)
 
 Reports (only when all three files are finished)
+  (on the rows everyone was given)
   - raw agreement: share of rows where two people chose the same label
   - Cohen's kappa for each pair: agreement corrected for chance
         kappa = (p_o - p_e) / (1 - p_e)
@@ -33,6 +38,7 @@ HERE = Path(__file__).resolve().parent
 PEOPLE = ["akshara", "ynez", "sanjavan"]
 LABELS = ["not_about_this_dissent", "cited", "cited_to_reject", "favorable", "relied_on", "adopted"]
 SAMPLE = HERE / "labeling_sample_v1.csv"
+SPLIT = "labeling_split.csv"   # columns akshara, ynez, sanjavan: the row ids each person labels
 
 
 def clean_label(x):
@@ -51,6 +57,21 @@ def expected_ids(folder):
         except Exception:
             pass
     return None
+
+
+def load_split(folder):
+    """{person: [ids]} from labeling_split.csv, or None if there's no split file."""
+    f = folder / SPLIT
+    if not f.exists():
+        f = HERE / SPLIT
+    if not f.exists():
+        return None
+    df = pd.read_csv(f, dtype=str)
+    df.columns = [str(c).strip().split()[0].lower() for c in df.columns]
+    missing = [w for w in PEOPLE if w not in df.columns]
+    if missing:
+        raise SystemExit(f"{f.name} needs a column for each person; missing {missing}")
+    return {w: list(dict.fromkeys(df[w].dropna().str.strip().loc[lambda x: x != ""])) for w in PEOPLE}
 
 
 def load(folder, who):
@@ -173,23 +194,38 @@ def main():
     if ids is None:
         print("Note: couldn't read labeling_sample_v1.csv, so I can't tell which rows should be there.\n")
 
+    split = load_split(folder)
+    if split:
+        shared = [i for i in split[PEOPLE[0]] if all(i in split[w] for w in PEOPLE)]
+        print(f"Using {SPLIT}: " + ", ".join(f"{w} {len(split[w])} rows" for w in PEOPLE)
+              + f", {len(shared)} shared by all three\n")
+
     print("Label files")
     labels, all_finished = {}, True
     for who in PEOPLE:
+        mine = split[who] if split else ids
         s, problem = load(folder, who)
         if problem:
             print(f"  {who:>9}: NOT READY - {problem}")
             all_finished = False
             continue
-        finished, msg = check(s, ids)
+        finished, msg = check(s, mine)
+        if split:
+            extra = [i for i in s.index if s[i] != "" and i not in set(mine)]
+            if extra:
+                msg += f"; labeled rows that aren't yours (ignored): {short(extra)}"
         print(f"  {who:>9}: {'finished' if finished else 'NOT FINISHED'} - {msg}")
         all_finished &= finished
-        labels[who] = s.reindex(ids if ids is not None else s.index).fillna("")
+        labels[who] = s.reindex(mine if mine is not None else s.index).fillna("")
     print()
 
     if all_finished:
         done = pd.DataFrame(labels)
+        if split:
+            done = done.loc[shared]
         print(f"Rows labeled by everyone: {len(done)}\n")
+        if len(done) < 40:
+            print(f"(Only {len(done)} shared rows, so kappa is rough: one row changes it a lot.)\n")
         report(done, folder, write_csv=True)
         return 0
 
@@ -203,6 +239,8 @@ def main():
         print("--partial needs at least two people with some labels.")
         return 1
     df = pd.DataFrame(started)
+    if split:
+        df = df.loc[[i for i in shared if i in df.index]]
     done = df[df.isin(LABELS).all(axis=1)]
     print(f"\nPRELIMINARY - don't report. {len(done)} rows labeled by {', '.join(started)}:\n")
     if len(done) == 0:
