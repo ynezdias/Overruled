@@ -23,11 +23,12 @@ ollama pull qwen2.5:7b                                           # only for the 
 | `votes/train.py` | Trains and scores the vote models, split by term: train 2000-12, validate 2013-15, test 2016-19 |
 | `votes/tool.py` | **Tool B** `predict_votes(case_id, as_of)`. Refits on cases decided before `as_of` on every call, so it can't leak. |
 | `treatment/classify.py` | Labels how a later majority treats a dissent: keyword baseline, and a local LLM (Ollama) prompted with our labeling rules. The LLM must quote its evidence. |
-| `treatment/evaluate.py` | Scores the classifiers against our human labels (`data_pipeline/labeling/labels_*.xlsx`) |
+| `treatment/evaluate.py` | Scores the classifiers against our human labels. Answer key: `labels_agreed.csv` first, else a single labeler or a clear majority; ties are left out and listed, never broken automatically. Failed AI answers count as wrong, with coverage reported. Scores on all rows and without the hand-picked pairs. |
 | `treatment/score.py` | The vindication score (0-1) from a dissent's treatments. Weights are a team decision; edit them there. |
 | `treatment/tool.py` | **Tool D** `dissent_influence(dissent_key, as_of)`: treatments with quotes + the score |
 | `retrieval/evaluate.py` | P@K, R@K, nDCG@K for BM25 / TF-IDF / dense retrieval, using the cases each opinion cites as relevance labels |
 | `tests/test_no_leak.py` | Proves no feature uses data from on or after `as_of` |
+| `tests/test_evaluate.py` | Checks the answer-key rules and failed-answer scoring on made-up labels |
 
 ## Run
 ```bash

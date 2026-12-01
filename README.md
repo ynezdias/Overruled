@@ -140,8 +140,12 @@ second one fails if you run them together.
   `ml/outputs/` somewhere else first.
 - Run `precompute` before opening *Bowers* with `ml.treatment.tool`. If Ollama
   is off, that command saves a keyword guess. `precompute` removes those guesses.
-- `evaluate` currently breaks ties automatically and counts failed AI answers as
-  "cited". Don't report its scores as final until both are fixed.
+- `evaluate` uses the agreed labels in `data_pipeline/labeling/labels_agreed.csv`
+  (columns `id`, `label`) first. Otherwise it uses the label most people chose.
+  It never breaks ties: tied rows are left out and listed in
+  `ml/outputs/unresolved_rows.csv`. Failed AI answers count as wrong, not
+  "cited". Scores are final once every row labeled by 2+ people is in
+  `labels_agreed.csv`; until then, it prints "Not final".
 - To share the website's labels after everyone finishes labeling:
   `git add -f data_pipeline/data/treatments.json`
 
