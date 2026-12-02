@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Overruled, Eventually demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400..700;1,400..600&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: chat-first. A centered prompt opens the page; after a question, the chat thread sits on the left
+   and three result tabs (Explore, What happened next?, Time machine) fill the right. Palette and type match the deck. */
+:root{
+  --ink:#14213D; --paper:#F7F4EC; --panel:#EDE8DA; --line:#D8D1BE; --raise:#FBF9F3;
+  --text:#14213D; --muted:#4F5B6E; --gold:#B8862B; --gold-strong:#8A5A00; --gold-soft:#F1E3BF;
+  --dot:#3D4A63; --good:#2E6B4E; --bad:#9B3B2E;
+  --serif:'EB Garamond', Georgia, 'Times New Roman', serif;
+  --sans:'IBM Plex Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono:'IBM Plex Mono', ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --ink:#E7E2D4; --paper:#10172A; --panel:#18213A; --line:#2A3553; --raise:#141C31;
+  --text:#ECE7DA; --muted:#A9B4C6; --gold:#E0B84A; --gold-strong:#E8C462; --gold-soft:#3A3220;
+  --dot:#8FA0BF; --good:#6FBF92; --bad:#E08A7C; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --ink:#E7E2D4; --paper:#10172A; --panel:#18213A; --line:#2A3553; --raise:#141C31;
+  --text:#ECE7DA; --muted:#A9B4C6; --gold:#E0B84A; --gold-strong:#E8C462; --gold-soft:#3A3220;
+  --dot:#8FA0BF; --good:#6FBF92; --bad:#E08A7C; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{background:var(--paper);color:var(--text);font:16px/1.55 var(--sans);margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.top{display:flex;justify-content:space-between;align-items:center;padding-block:16px;border-bottom:1px solid var(--line)}
+.brand{font:500 20px var(--serif);color:var(--text);text-decoration:none}
+.brand span{color:var(--gold-strong)}
+.topnote{font-size:13px;color:var(--muted)}
+.topright{display:flex;flex-wrap:wrap;gap:6px 16px;justify-content:flex-end;align-items:center}
+.top select{font:500 13px var(--sans);color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:4px 6px}
+button{font:inherit}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+/* landing */
+.landing{min-height:72vh;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding-block:48px}
+.landing h1{font:500 clamp(34px,5.5vw,56px)/1.08 var(--serif);margin:0 0 10px;text-wrap:balance}
+.landing p.sub{color:var(--muted);margin:0 0 28px;max-width:56ch}
+.composer{width:100%;max-width:720px;background:var(--raise);border:1px solid var(--line);border-radius:18px;padding:12px 12px 12px 18px;display:flex;gap:10px;align-items:flex-end;text-align:left;box-shadow:0 1px 0 var(--line)}
+.composer textarea{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:17px/1.5 var(--sans);resize:none;outline:none;min-height:54px;max-height:200px;padding:6px 0}
+.composer textarea::placeholder{color:var(--muted)}
+.send{flex:none;width:42px;height:42px;border-radius:12px;border:0;background:var(--ink);color:var(--paper);cursor:pointer;display:grid;place-items:center}
+.send:disabled{opacity:.4;cursor:default}
+.chips{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:16px;max-width:760px}
+.chip{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:8px 14px;font-size:14px;cursor:pointer;text-align:left}
+.chip:hover{background:var(--panel)}
+.fine{font-size:13px;color:var(--muted);margin-top:22px;max-width:60ch}
+
+/* workspace */
+.work{display:grid;grid-template-columns:minmax(0,380px) minmax(0,1fr);gap:28px;padding-block:24px 48px;align-items:start}
+@media (max-width:900px){.work{grid-template-columns:minmax(0,1fr)}}
+.thread{display:flex;flex-direction:column;gap:14px;position:sticky;top:12px}
+@media (max-width:900px){.thread{position:static}}
+.msg-user{align-self:flex-end;background:var(--panel);border-radius:14px 14px 4px 14px;padding:10px 14px;max-width:92%;overflow-wrap:anywhere}
+.msg-bot{display:flex;flex-direction:column;gap:10px}
+.steps{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:14px}
+.steps li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:8px;align-items:start;color:var(--muted)}
+.steps li.done{color:var(--text)}
+.steps .ic{width:16px;height:16px;margin-top:3px;border-radius:50%;border:2px solid var(--line)}
+.steps li.run .ic{border-color:var(--gold);border-top-color:transparent;animation:spin 1s linear infinite}
+.steps li.done .ic{background:var(--good);border-color:var(--good)}
+.steps li.warn .ic{background:var(--gold);border-color:var(--gold)}
+@keyframes spin{to{transform:rotate(360deg)}}
+.answer{background:var(--raise);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.answer p{margin:0 0 8px}
+.answer p:last-child{margin:0}
+.tag{display:inline-block;font:600 11px var(--sans);letter-spacing:.08em;text-transform:uppercase;padding:2px 8px;border-radius:999px;margin-bottom:8px}
+.tag.ai{background:var(--panel);color:var(--muted)}
+.tag.data{background:var(--gold-soft);color:var(--gold-strong)}
+.issue{font:500 22px/1.25 var(--serif)}
+.small{font-size:13px;color:var(--muted)}
+.composer.compact{border-radius:14px;padding:8px 8px 8px 14px}
+.composer.compact textarea{min-height:24px;font-size:15px}
+.composer.compact .send{width:36px;height:36px}
+
+/* results */
+.results h2{font:500 28px/1.15 var(--serif);margin:0 0 4px;text-wrap:balance}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:14px 0 18px;flex-wrap:wrap}
+.tabs button{border:0;background:transparent;color:var(--muted);padding:10px 14px;font-weight:500;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--text);border-bottom-color:var(--gold)}
+.pane[hidden]{display:none}
+.item{border:1px solid var(--line);border-radius:12px;background:var(--raise);margin-bottom:10px;overflow:hidden}
+.item > button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;width:100%;padding:14px 16px}
+.item > button:hover{background:var(--panel)}
+.item .nm{font:500 19px/1.25 var(--serif);overflow-wrap:anywhere}
+.item .meta{color:var(--muted);font-size:13px}
+.badge{grid-row:1/span 2;grid-column:2;align-self:center;font:600 12px var(--sans);padding:4px 10px;border-radius:999px;white-space:nowrap}
+.badge.won{background:var(--gold-soft);color:var(--gold-strong)}
+.badge.not{background:var(--panel);color:var(--muted)}
+.body{padding:0 16px 16px}
+.excerpt{font:italic 17px/1.5 var(--serif);margin:0 0 12px;overflow-wrap:anywhere}
+.terms{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+.terms span{font:12px var(--mono);background:var(--panel);border-radius:6px;padding:2px 7px;color:var(--muted)}
+.cite{border-left:3px solid var(--gold);padding:2px 0 2px 12px;margin:0 0 12px}
+.cite .src{font:600 14px var(--sans)}
+.cite q{display:block;font:italic 16px/1.5 var(--serif);quotes:none;overflow-wrap:anywhere;margin-top:2px}
+.cite q mark{background:var(--gold-soft);color:inherit;font-style:normal;padding:0 2px;border-radius:2px}
+.btn{font:600 14px var(--sans);border:1px solid var(--ink);background:var(--ink);color:var(--paper);border-radius:999px;padding:9px 16px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--text);border-color:var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+
+/* forecast */
+.vote{background:var(--panel);border-radius:14px;padding:22px;text-align:center}
+.vote h3{font:500 26px/1.2 var(--serif);margin:0 0 14px;text-wrap:balance}
+.compare{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px 14px;align-items:center;margin:18px 0}
+.compare .track{height:14px;background:var(--panel);border-radius:8px;overflow:hidden}
+.compare .fill{height:100%;border-radius:8px;background:var(--dot)}
+.compare .fill.hi{background:var(--gold)}
+.compare .num{font:500 15px var(--mono);font-variant-numeric:tabular-nums}
+.big{font:500 64px/1 var(--serif);color:var(--gold-strong);font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+
+
+/* what happened next */
+.ww{display:flex;flex-direction:column;gap:18px}
+.ww .ask{background:var(--panel);border-radius:16px;padding:24px;text-align:center}
+.ww .ask h3{font:500 28px/1.2 var(--serif);margin:0 0 6px;text-wrap:balance}
+.ww .ask p{color:var(--muted);margin:0 0 18px}
+.pick{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.pick button{font:600 16px var(--sans);border-radius:14px;padding:14px 20px;cursor:pointer;border:2px solid var(--line);background:var(--raise);color:var(--text);min-width:200px}
+.pick button:hover{border-color:var(--gold)}
+.pick button[aria-pressed="true"]{border-color:var(--gold);background:var(--gold-soft)}
+.verdict{background:var(--raise);border:1px solid var(--line);border-radius:16px;padding:22px}
+.verdict .headline{font:500 clamp(24px,3.4vw,32px)/1.25 var(--serif);margin:0 0 14px;text-wrap:balance}
+.verdict .headline b{color:var(--gold-strong);font-weight:600}
+.dots{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+.dots i{width:22px;height:22px;border-radius:50%;background:var(--panel);border:2px solid var(--line);display:block}
+.dots i.on{background:var(--gold);border-color:var(--gold)}
+.legend{font-size:13px;color:var(--muted);display:flex;gap:16px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px;background:var(--panel);border:2px solid var(--line)}
+.legend span.on::before{background:var(--gold);border-color:var(--gold)}
+.chip2{display:inline-block;font:600 13px var(--sans);padding:6px 12px;border-radius:999px;margin-top:14px}
+.chip2.more{background:var(--gold-soft);color:var(--gold-strong)}
+.chip2.same{background:var(--panel);color:var(--text)}
+.chip2.less{background:var(--panel);color:var(--muted)}
+.you{font-size:15px;margin-top:10px}
+.comebacks{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px}
+.cb{background:var(--panel);border-radius:14px;padding:14px}
+.cb .who{font:600 14px var(--sans)}
+.cb .case{font:500 18px/1.25 var(--serif);margin:2px 0 8px;overflow-wrap:anywhere}
+.cb .arrow{font-size:14px;color:var(--muted)}
+.cb .arrow b{color:var(--gold-strong)}
+details.how{font-size:14px;color:var(--muted)}
+details.how summary{cursor:pointer;color:var(--text);font-weight:500}
+details.how ul{margin:8px 0 0;padding-left:20px}
+
+
+/* explore (friendly) */
+.ex-intro{color:var(--muted);margin:0 0 16px;max-width:70ch}
+.spot{background:var(--raise);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:22px}
+.spot .kick{font:600 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;color:var(--gold-strong)}
+.spot .ttl{font:500 clamp(24px,3vw,30px)/1.2 var(--serif);margin:4px 0 14px;text-wrap:balance;overflow-wrap:anywhere}
+.qa{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.qa .q{font:600 14px var(--sans);margin:0 0 2px}
+.qa .a{margin:0;overflow-wrap:anywhere}
+.qa .a.quote{font:italic 17px/1.5 var(--serif)}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.more{all:unset;cursor:pointer;color:var(--gold-strong);font:600 13px var(--sans);margin-top:2px}
+.pill{display:inline-block;font:600 12px var(--sans);padding:4px 10px;border-radius:999px;white-space:nowrap}
+.pill.back{background:var(--gold-soft);color:var(--gold-strong)}
+.pill.no{background:var(--panel);color:var(--muted)}
+.pill.soon{background:var(--panel);color:var(--text)}
+.pill.rej{background:transparent;color:var(--bad);box-shadow:inset 0 0 0 1px var(--bad)}
+.by{font:500 12px var(--sans);color:var(--muted);margin-left:6px}
+.qa .cite{margin:10px 0 0}
+.tally{display:grid;gap:10px;margin:14px 0}
+.tally .r{display:grid;grid-template-columns:150px minmax(0,1fr) 32px;gap:12px;align-items:center}
+.tally .bar{height:12px;border-radius:8px;background:var(--panel);overflow:hidden}
+.tally .bar i{display:block;height:100%;background:var(--dot)}
+.tally .bar i.back{background:var(--gold)}
+.tally .bar i.rej{background:var(--bad)}
+.tally .n{font:500 15px var(--mono);text-align:right}
+@media (max-width:520px){.tally .r{grid-template-columns:118px minmax(0,1fr) 24px;gap:8px}}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:4px 0 12px}
+.filters{display:flex;flex-wrap:wrap;gap:6px}
+.filters button{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
+.filters button[aria-pressed="true"]{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.toolbar select{font:13px var(--sans);color:var(--text);background:var(--raise);border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.card2{border:1px solid var(--line);border-radius:14px;background:var(--raise);margin-bottom:10px;overflow:hidden}
+.card2 > button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:4px 14px;width:100%;padding:14px 16px;align-items:start}
+.card2 > button:hover{background:var(--panel)}
+.yr{font:500 20px/1.1 var(--serif);color:var(--muted);font-variant-numeric:tabular-nums;padding-top:2px}
+.card2 .nm{font:500 19px/1.25 var(--serif);overflow-wrap:anywhere}
+.card2 .who{font-size:13px;color:var(--muted)}
+.card2 .q2{grid-column:2/-1;font-size:14px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card2 .pill{grid-row:1;grid-column:3}
+.card2 .body{padding:0 16px 16px 94px}
+@media (max-width:600px){.card2 > button{grid-template-columns:minmax(0,1fr) auto}.card2 .yr{display:none}.card2 .q2{grid-column:1/-1}.card2 .pill{grid-column:2}.card2 .body{padding:0 16px 16px}}
+.showall{margin:6px 0 0}
+
+/* time machine */
+.tmhead{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:flex-end;margin-bottom:10px}
+.tmyear{font:500 72px/.9 var(--serif);font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--gold)}
+.chart{width:100%;height:auto;display:block}
+svg text{font-family:var(--sans)}
+.empty{color:var(--muted);font-style:italic}
+.board{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:22px}
+@media (max-width:760px){.board{grid-template-columns:minmax(0,1fr)}}
+.col{background:var(--panel);border-radius:14px;padding:16px}
+.col h3{font:600 12px var(--sans);letter-spacing:.1em;text-transform:uppercase;margin:0 0 4px}
+.col .lead{font-size:13px;color:var(--muted);margin:0 0 12px}
+.col.rule h3{color:var(--good)} .col.lost h3{color:var(--gold-strong)}
+.ev{border-top:1px solid var(--line);padding:10px 0}
+.ev .src{font:600 13px var(--sans)}
+.ev q{display:block;font:italic 16px/1.45 var(--serif);quotes:none;margin-top:3px;overflow-wrap:anywhere}
+.ev .st{font-size:12px;color:var(--muted);margin-top:4px}
+.qline{grid-column:1/-1;font-size:14px;color:var(--text);opacity:.85;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.sec{font:600 12px var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:14px 0 4px}
+.sec.rule{color:var(--good)} .sec.lost{color:var(--gold-strong)}
+footer{border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+footer .wrap{padding-block:16px 28px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<div class="wrap top">
+  <a class="brand" href="#" id="home">Overruled, <span>Eventually</span></a>
+  <span class="topright"><label class="topnote" for="asof">Known through <select id="asof"></select></label><span class="topnote" id="loadnote">Loading dissents…</span></span>
+</div>
+
+<main>
+  <!-- landing -->
+  <section class="wrap landing" id="landing">
+    <h1>What case is on your mind?</h1>
+    <p class="sub">Describe a legal question in plain words. We'll find the Supreme Court dissents that argued something similar, and show how later majorities treated them: adopted, relied on, only cited, or rejected.</p>
+    <form class="composer" id="form1">
+      <label for="q1" hidden>Describe a case</label>
+      <textarea id="q1" rows="2" placeholder="e.g. Can a state and the federal government both prosecute me for the same crime?"></textarea>
+      <button class="send" type="submit" aria-label="Search" id="send1" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </form>
+    <div class="chips" id="chips">
+      <button class="chip" type="button">Can I be tried twice for the same crime?</button>
+      <button class="chip" type="button">Can someone be executed for a crime they committed as a teenager?</button>
+      <button class="chip" type="button">Can police use evidence they found with a bad warrant?</button>
+      <button class="chip" type="button">Can a state ban married couples from using birth control?</button>
+      <button class="chip" type="button">Can a jury hear victim impact statements?</button>
+    </div>
+    <p class="fine">This is the hosted demo: it matches the words in your question (the full app adds an open-source model running locally). Cases and quotes come from real opinions, 1955 to 2020. Treatment labels marked “AI label” are made by a model and can be wrong, so check the quote.</p>
+  </section>
+
+  <!-- workspace -->
+  <section class="wrap work" id="work" hidden>
+    <div class="thread" id="thread">
+      <div id="msgs" style="display:flex;flex-direction:column;gap:14px"></div>
+      <form class="composer compact" id="form2">
+        <label for="q2" hidden>Ask about another case</label>
+        <textarea id="q2" rows="1" placeholder="Ask about another case"></textarea>
+        <button class="send" type="submit" aria-label="Search" id="send2" disabled>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        </button>
+      </form>
+    </div>
+    <div class="results" id="results" aria-live="polite"></div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">Labels show how a later majority treated a dissent. “Only cited” is not agreement. “Adopted” means the later Court made the dissent’s position the law and said the old majority was wrong on that point. No label is a prediction. Data: Harvard Caselaw Access Project, Cornell ConvoKit, Supreme Court Database. Built by Akshara, Ynez and Sanjavan.</div>
+</footer>
+
+<script>
+/* Hosted demo: no server here, so this answers the page's "api/ask" call in the browser.
+   The 5 example questions use answers saved from the real agent (Dec 2, no Ollama).
+   Any other question uses the page's own word search. Labels come from Tool D's treatments.json (Nov 30). */
+{
+  const realFetch = window.fetch.bind(window);
+  const T = realFetch('data/treatments.json').then(r => r.json());
+  const D = realFetch('data/demo_answers.json').then(r => r.json());
+  const RANK = ['cited_to_reject', 'cited', 'favorable', 'relied_on', 'adopted'];
+  const ok = e => RANK.includes(e.label) && (e.source === 'human' || (e.source === 'llm' && e.confidence > 0 && !!e.quote));
+  function influence(res, key, cut){
+    const out = {key, status:'not_ready', label:null, citing_name:null, citing_year:null, quote:'', source:null, evidence:[], n_pending:0, n_unsupported:0};
+    const rows = (res.dissents[key] || []).filter(e => cut == null || e.citing_year < cut);
+    const pending = rows.filter(e => !e.label);
+    const about = rows.filter(e => e.label && e.label !== 'not_about_this_dissent');
+    const good = about.filter(ok).sort((a, b) => a.citing_year - b.citing_year);
+    Object.assign(out, {evidence: good, n_pending: pending.length, n_unsupported: about.length - good.length});
+    if (good.length){
+      const best = good.map(e => e.label).reduce((a, b) => RANK.indexOf(b) > RANK.indexOf(a) ? b : a);
+      const first = good.find(e => e.label === best);
+      Object.assign(out, {status:'treated', label:best, citing_name:first.citing_name, citing_year:first.citing_year, quote:first.quote, source:first.source});
+    } else if (pending.length || (!(key in res.dissents) && !res.complete)) out.status = 'not_ready';
+    else if (about.length) out.status = 'unclear';
+    else out.status = 'none_found';
+    return out;
+  }
+  window.fetch = async (url, opts) => {
+    if (!String(url).endsWith('api/ask')) return realFetch(url, opts);
+    const body = JSON.parse(opts.body);
+    const cut = body.as_of ? +String(body.as_of).slice(0, 4) : null;
+    const year = cut ? cut - 1 : 2020;
+    const [res, demo] = await Promise.all([T, D]);
+    const saved = demo[body.text.trim().toLowerCase()];
+    let terms, hits;
+    if (saved){
+      terms = saved.terms;
+      hits = (saved.years[year] || []).map(([key, score, matched]) => ({key, score, matched_terms: matched}));
+    } else {
+      await ready;
+      terms = localTerms(body.text);
+      hits = search(terms, year).map(h => ({key: h.d.k, score: h.s, matched_terms: h.hit}));
+    }
+    hits.forEach(h => { h.treatment = influence(res, h.key, cut); });
+    return new Response(JSON.stringify({as_of: body.as_of, model_used: false, terms, hits}), {headers: {'Content-Type': 'application/json'}});
+  };
+}
+</script>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const CHIEFS = {Warren:[1953,1969], Burger:[1969,1986], Rehnquist:[1986,2005], Roberts:[2005,2100]};
+const title = (a, y) => { const c = CHIEFS[a]; return (c && y >= c[0] && y < c[1]) ? 'Chief Justice ' + a : 'Justice ' + (a || 'unnamed'); };
+const TOPN = 20;
+
+/* ---------- data ---------- */
+let IDX = null, DOCS = [], CI = {};
+fetch('data/case_info.json').then(r => r.ok ? r.json() : {}).then(j => { CI = j || {}; }).catch(() => {});
+const info = d => CI[d.k.split('#')[0]] || {};
+const ready = Promise.all([
+  fetch('data/index.json').then(r => r.json()),
+]).then(([idx]) => {
+  IDX = idx.idf; DOCS = idx.docs;
+  $('#loadnote').textContent = `${DOCS.length.toLocaleString('en-US')} dissents · 1955–2020`;
+}).catch(() => { $('#loadnote').textContent = 'Could not load the data. Reload the page.'; });
+
+/* ---------- the agent (open-source model via Ollama, see agent/graph.py) ---------- */
+const LAST = 2020;                                      // last year in our data
+let shownYear = LAST;                                   // the year used by the results on screen
+async function askAgent(text, year){
+  try {
+    const r = await fetch('api/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({text, as_of: year < LAST ? `${year + 1}-01-01` : null})});
+    if (!r.ok) throw new Error(r.status);
+    return await r.json();
+  } catch(e){ return null; }
+}
+
+/* ---------- how later majorities treated a dissent (Tool D, see agent_runtime/influence.py) ---------- */
+const LABELS = {                                        // strongest first
+  adopted:         {txt:'Adopted',    cls:'back', say:'adopted that dissent'},
+  relied_on:       {txt:'Relied on',  cls:'back', say:'relied on that dissent'},
+  favorable:       {txt:'Favorable',  cls:'soon', say:'mentioned that dissent favorably'},
+  cited:           {txt:'Only cited', cls:'no',   say:'cited that dissent, without agreeing or disagreeing'},
+  cited_to_reject: {txt:'Rejected',   cls:'rej',  say:'rejected that dissent'},
+};
+const STATUS = {
+  none_found: {txt:'No later reference found', cls:'no',   long:'We found no later majority that refers to this dissent (in our data, through YEAR).'},
+  unclear:    {txt:'Unclear',                  cls:'soon', long:'A later majority refers to this dissent, but we can’t tell how it was treated.'},
+  not_ready:  {txt:'Not fully checked',        cls:'soon', long:'We haven’t finished checking this one. That doesn’t mean it was rejected.'},
+};
+const NOT_READY = {status:'not_ready', label:null, evidence:[], n_pending:0};
+const AGREE = ['adopted', 'relied_on'];
+const look = t => t.status === 'treated' ? LABELS[t.label] : STATUS[t.status];
+const groupOf = t => t.status !== 'treated' ? 'unknown' : AGREE.includes(t.label) ? 'agree' : 'other';
+const madeBy = e => e.source === 'human' ? 'Labeled by people' : 'AI label';
+const rank = l => Object.keys(LABELS).length - Object.keys(LABELS).indexOf(l);
+function evidenceBlock(e){
+  return `<div class="cite"><div class="src"><span class="pill ${LABELS[e.label].cls}">${LABELS[e.label].txt}</span> <i>${esc(e.citing_name)}</i> (${e.citing_year})<span class="by">${madeBy(e)}</span></div>
+    ${e.quote ? `<q>“${esc(e.quote)}”</q>` : ''}</div>`;
+}
+function treatmentBlock(t){
+  if (t.status !== 'treated') return `<p class="a"><span class="pill ${look(t).cls}">${look(t).txt}</span> ${look(t).long.replace('YEAR', shownYear)}</p>`;
+  const best = t.evidence.find(e => e.label === t.label), rest = t.evidence.filter(e => e !== best);
+  return evidenceBlock(best)
+    + (rest.length ? `<details class="how"><summary>${rest.length} other later case${rest.length === 1 ? '' : 's'}</summary>${rest.map(evidenceBlock).join('')}</details>` : '')
+    + (t.n_pending ? '<p class="small">Some later references haven’t been checked yet.</p>' : '');
+}
+const STOP = new Set('a an the and or but if of to in on at by for with from is are was were be been can could would should will do does did my me i we our you your they them it its that this these those what which who when where how why about into than then there here not no yes any some all just also get got have has had make made both same someone something'.split(' '));
+// everyday words -> the terms courts use (used only when the agent isn't available)
+const LEGAL = [
+  [/same crime|twice|again for|second prosecution|both prosecute|tried again/, ['double jeopardy','jeopardy','separate sovereigns','successive prosecution','same offense']],
+  [/warrants?\b|warrantless|search(?:es|ed|ing)?\b|police|(?:tele|cell|smart)?phones?\b|homes?\b|cars?\b|privacy/, ['fourth amendment','probable cause','unreasonable searches','warrantless search','exclusionary rule','expectation privacy']],
+  [/death penalty|execut(?:ed?|ions?|ing)\b|capital (?:punishment|crimes?|murder|offenses?|cases?|sentenc)/, ['death penalty','capital punishment','cruel unusual','eighth amendment','death sentence']],
+  [/teen(?:s|aged?|agers?)?\b|juvenile|under 18|under eighteen|youth/, ['juvenile','juveniles','juvenile offenders','minors','under 18','youth']],
+  [/cruel|punish|sentence|prison/, ['cruel unusual','eighth amendment','punishment','sentencing']],
+  [/races?\b|racial|racis[mt]|minority|minorities|affirmative action|diversity/, ['equal protection','racial classifications','strict scrutiny','affirmative action','race-conscious']],
+  [/jury|unanimous|verdict/, ['jury trial','unanimous verdict','sixth amendment','unanimity']],
+  [/lawyers?\b|attorneys?\b|counsel\b/, ['right counsel','sixth amendment','assistance counsel']],
+  [/speech|protest|press\b|newspaper|flags?\b|offensive|video games?\b/, ['first amendment','free speech','freedom speech','content-based']],
+  [/religio|church|prayer|god\b/, ['establishment clause','free exercise','religion']],
+  [/votes?\b|voters?\b|voting|elections?\b|districts?\b/, ['voting rights','apportionment','equal protection','political question']],
+  [/guns?\b|firearm|weapon/, ['second amendment','firearms','bear arms']],
+  [/abortion|pregnan/, ['abortion','privacy','due process']],
+  [/marri|gay\b|same-sex/, ['marriage','due process','equal protection','fundamental right']],
+  [/silent|confess|interrogat|miranda/, ['self-incrimination','miranda','custodial interrogation','fifth amendment']],
+  [/immigra|deport|aliens?\b/, ['deportation','aliens','immigration','removal']],
+  [/employ|fired\b|jobs?\b|workplace|discriminat/, ['title vii','employment discrimination','discrimination']],
+  [/agency|regulat|deference/, ['agency interpretation','deference','administrative','statutory interpretation']],
+];
+function localTerms(text){
+  const low = text.toLowerCase();
+  const w = low.match(/[a-z][a-z'-]{2,}/g) || [];
+  const keep = w.filter(x => !STOP.has(x));
+  const bi = keep.slice(1).map((x, i) => keep[i] + ' ' + x);
+  const extra = LEGAL.filter(([re]) => new RegExp('\\b(?:' + re.source + ')').test(low)).flatMap(([, t]) => t);
+  return [...new Set([...extra, ...extra, ...keep, ...bi])];
+}
+/* ---------- search our data ---------- */
+function search(terms, year){
+  const q = new Map();
+  const legal = new Set(LEGAL.flatMap(([, t]) => t));
+  for (const t of terms){
+    const tt = t.replace(/[^a-z' -]/g, '').trim(); if (!tt) continue;
+    const boost = legal.has(tt) ? 2.2 : 1.6;               // the phrase itself counts most
+    q.set(tt, Math.max(q.get(tt) || 0, boost));
+    tt.split(' ').filter(w => w.length > 3 && !STOP.has(w)).forEach(w => q.set(w, Math.max(q.get(w) || 0, 0.6)));
+  }
+  const scored = [];
+  for (const d of DOCS){
+    if (d.y > year) continue;
+    let s = 0; const hit = [];
+    for (const [k, w] of q){ const v = d.t[k]; if (v){ s += v * (IDX[k] || 1) * w; hit.push(k); } }
+    if (s > 0) scored.push({d, s, hit});
+  }
+  scored.sort((a, b) => b.s - a.s);
+  return scored.slice(0, TOPN);
+}
+
+/* ---------- chat flow ---------- */
+let running = false, current = null;
+function stepList(){
+  const ul = document.createElement('ul'); ul.className = 'steps';
+  const add = (txt) => { const li = document.createElement('li'); li.className = 'run'; li.innerHTML = `<span class="ic"></span><span>${esc(txt)}</span>`; ul.append(li); return li; };
+  const done = (li, txt, warn) => { li.className = warn ? 'warn' : 'done'; li.lastChild.textContent = txt; };
+  return {ul, add, done};
+}
+async function ask(text){
+  text = text.trim(); if (!text || running) return;
+  const year = +$('#asof').value;
+  running = true; setSend();
+  $('#landing').hidden = true; $('#work').hidden = false;
+  const msgs = $('#msgs');
+  const u = document.createElement('div'); u.className = 'msg-user'; u.textContent = year < LAST ? `${text} (known through ${year})` : text; msgs.append(u);
+  const bot = document.createElement('div'); bot.className = 'msg-bot'; msgs.append(bot);
+  const S = stepList(); bot.append(S.ul);
+  $('#results').innerHTML = '';
+
+  const s1 = S.add('Reading your case');
+  const a = await askAgent(text, year);
+  await ready;
+  let parsed, hits;
+  if (a){
+    const byKey = new Map(DOCS.map(d => [d.k, d]));
+    parsed = {fallback: !a.model_used, issue: a.issue, area: a.area, terms: a.terms, explanation: a.explanation};
+    hits = (a.hits || []).map(h => ({d: byKey.get(h.key), s: h.score, hit: h.matched_terms || [], t: h.treatment || NOT_READY})).filter(h => h.d);
+    S.done(s1, a.model_used ? `Read it as: ${a.area || 'a legal question'} (open-source model, running locally)` : 'Matched your words to legal terms (hosted demo)', !a.model_used);
+  } else {
+    parsed = {fallback:true, issue:text, area:'', terms:localTerms(text)};
+    hits = DOCS.length ? search(parsed.terms, year).map(h => ({...h, t: NOT_READY})) : [];
+    S.done(s1, 'Matched your own words (agent server not running)', true);
+  }
+  const s2 = S.add(`Searching ${DOCS.filter(d => d.y <= year).length.toLocaleString('en-US')} past dissents`);
+  if (!DOCS.length){ S.done(s2, 'The data did not load. Reload the page.', true); running = false; setSend(); return; }
+  S.done(s2, hits.length ? `Found ${hits.length} similar dissents` : 'No close matches found', !hits.length);
+  const s3 = S.add('Checking how later majorities treated them');
+  await new Promise(r => setTimeout(r, 250));
+  const labeled = hits.filter(h => h.t.status === 'treated').length, waiting = hits.filter(h => h.t.status === 'not_ready').length;
+  S.done(s3, `${labeled} of ${hits.length} have a label` + (waiting ? ` (${waiting} not fully checked)` : ''), waiting > 0);
+
+  shownYear = year;
+  current = {text, parsed, hits, year};
+  bot.append(answerCard(current));
+  renderResults(current);
+  running = false; setSend();
+  $('#q2').value = ''; $('#q2').focus({preventScroll:true});
+}
+function answerCard(c){
+  const div = document.createElement('div'); div.className = 'answer';
+  if (!c.hits.length){
+    div.innerHTML = `<span class="tag data">From our data</span><p>None of the dissents in our data use those terms. Try describing the case with the legal words a court would use, or a different angle on the question.</p>`;
+    return div;
+  }
+  const seen = new Set();
+  const top = c.hits.filter(h => !seen.has(h.d.c) && seen.add(h.d.c)).slice(0, 3).map(h => `<i>${esc(h.d.c)}</i> (${h.d.y})`).join(', ');
+  const n = {agree:0, other:0, unknown:0};
+  c.hits.forEach(h => { n[groupOf(h.t)]++; });
+  const count = l => c.hits.filter(h => h.t.status === 'treated' && h.t.label === l).length;
+  const parts = Object.keys(LABELS).filter(count).map(l => `<b>${count(l)}</b> ${LABELS[l].txt.toLowerCase()}`);
+  const best = c.hits.filter(h => groupOf(h.t) === 'agree').sort((a, b) => rank(b.t.label) - rank(a.t.label))[0];
+  div.innerHTML = `
+    ${c.parsed.fallback ? '' : `<span class="tag ai">Agent's reading · AI-written, check the cases</span><div class="issue">${esc(c.parsed.issue)}</div>${c.parsed.explanation ? `<p style="margin-top:8px;white-space:pre-line">${esc(c.parsed.explanation)}</p>` : ''}<hr style="border:0;border-top:1px solid var(--line);margin:12px 0">`}
+    <span class="tag data">From our data and Tool D</span>
+    <p>${c.year < LAST ? `Using only what was known through <b>${c.year}</b>. ` : ''}The closest dissents are ${top}.</p>
+    ${parts.length ? `<p>Strongest treatment found for each of the ${c.hits.length}: ${parts.join(', ')}${n.unknown ? `, and ${n.unknown} with no label` : ''}. Most labels are AI-made, so check the quotes.</p>`
+                   : '<p>None of these has a treatment label we can show.</p>'}
+    ${best ? `<p><b>${LABELS[best.t.label].txt}:</b> ${esc(title(best.d.a, best.d.y))} in <i>${esc(best.d.c)}</i> (${best.d.y}), by <i>${esc(best.t.citing_name)}</i> (${best.t.citing_year}).</p>` : ''}`;
+  return div;
+}
+
+/* ---------- results ---------- */
+let tab = 'explore';
+function renderResults(c){
+  const R = $('#results');
+  if (!c.hits.length){ R.innerHTML = '<p class="empty">No results to show yet.</p>'; return; }
+  R.innerHTML = `
+    <h2>${esc(c.parsed.fallback ? 'Dissents similar to your case' : c.parsed.issue)}</h2>
+    <div class="small">${c.hits.length} similar dissents${c.year < LAST ? ` · known through ${c.year}` : ''}${c.parsed.area ? ' · ' + esc(c.parsed.area) : ''}</div>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-t="explore">Explore</button>
+      <button role="tab" data-t="win">What happened next?</button>
+      <button role="tab" data-t="time">Time machine</button>
+    </div>
+    <div class="pane" id="p-explore"></div>
+    <div class="pane" id="p-win"></div>
+    <div class="pane" id="p-time"></div>`;
+  R.querySelectorAll('.tabs button').forEach(b => b.addEventListener('click', () => { tab = b.dataset.t; showTab(); }));
+  exFilter = 'all'; exSort = 'match'; exAll = false;
+  renderExplore(c); renderWin(c); renderTime(c); showTab();
+}
+function showTab(){
+  document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.t === tab));
+  ['explore','win','time'].forEach(t => { const p = $('#p-' + t); if (p) p.hidden = t !== tab; });
+}
+function clampBlock(text, cls){
+  const id = 'c' + Math.random().toString(36).slice(2, 8);
+  const long = text.length > 220;
+  return `<p class="a ${cls || ''} ${long ? 'clamp' : ''}" id="${id}">${text}</p>${long ? `<button class="more" data-more="${id}">Read more</button>` : ''}`;
+}
+function wireMore(root){
+  root.querySelectorAll('[data-more]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation(); const el = document.getElementById(b.dataset.more);
+    const open = el.classList.toggle('clamp'); b.textContent = open ? 'Read more' : 'Show less';
+  }));
+}
+function qaBlock(h){
+  const d = h.d, ci = info(d);
+  return `<div class="qa">
+    ${ci.q ? `<div><p class="q">A line from the majority opinion</p>${clampBlock('“' + esc(ci.q) + '”', 'quote')}</div>` : ''}
+    ${ci.h ? `<div><p class="q">A line where the majority says what it holds</p>${clampBlock('“' + esc(ci.h) + '”', 'quote')}</div>` : ''}
+    <div><p class="q">What did the dissenting justice say? <span style="font-weight:400;color:var(--muted)">(${esc(title(d.a, d.y))})</span></p>${clampBlock('“' + esc(d.x) + '”', 'quote')}</div>
+    <div><p class="q">How did later majorities treat it?</p>${treatmentBlock(h.t)}</div>
+  </div>`;
+}
+let exFilter = 'all', exSort = 'match', exAll = false;
+function renderExplore(c){
+  const P = $('#p-explore');
+  const best = c.hits[0], top = best.d;
+  const filtered = () => {
+    let rows = c.hits.slice();
+    if (exFilter !== 'all') rows = rows.filter(h => groupOf(h.t) === exFilter);
+    if (exSort === 'old') rows.sort((a, b) => a.d.y - b.d.y);
+    if (exSort === 'new') rows.sort((a, b) => b.d.y - a.d.y);
+    return rows;
+  };
+  const count = f => f === 'all' ? c.hits.length : c.hits.filter(h => groupOf(h.t) === f).length;
+  const draw = () => {
+    const rows = filtered(), show = exAll ? rows : rows.slice(0, 8);
+    $('#ex-list').innerHTML = show.length ? show.map(h => {
+      const d = h.d, cb = look(h.t), q = info(d).q, i = c.hits.indexOf(h);
+      return `<div class="card2"><button aria-expanded="false" data-i="${i}">
+        <span class="yr">${d.y}</span>
+        <span><span class="nm">${esc(d.c)}</span><br><span class="who">${esc(title(d.a, d.y))} disagreed</span></span>
+        <span class="pill ${cb.cls}">${cb.txt}</span>
+        ${q ? `<span class="q2">From the majority: “${esc(q)}”</span>` : ''}
+      </button><div class="body" hidden></div></div>`;
+    }).join('') : '<p class="empty">No cases in this group.</p>';
+    $('#ex-more').hidden = exAll || rows.length <= 8;
+    $('#ex-more').textContent = `Show all ${rows.length}`;
+    $('#ex-list').querySelectorAll('.card2 > button').forEach(b => b.addEventListener('click', () => {
+      const body = b.nextElementSibling, open = body.hidden;
+      body.hidden = !open; b.setAttribute('aria-expanded', open);
+      if (open && !body.innerHTML){
+        const h = c.hits[+b.dataset.i];
+        body.innerHTML = qaBlock(h) + `<div class="terms" style="margin-top:12px" aria-label="Why it matched"><span style="background:none;padding-left:0">Matched on:</span>${h.hit.slice(0, 6).map(t => `<span>${esc(t)}</span>`).join('')}</div>`
+          + (h.t.status === 'treated' ? `<div class="row"><button class="btn ghost" data-say>Play the story</button></div>` : '');
+        wireMore(body);
+        body.querySelector('[data-say]')?.addEventListener('click', e => narrate(h, e.currentTarget));
+      }
+    }));
+  };
+  P.innerHTML = `
+    <p class="ex-intro">Here are past Supreme Court dissents like your question: lines from the opinions and how later majorities treated that dissent.</p>
+    <div class="spot">
+      <div class="kick">Closest match</div>
+      <div class="ttl">${esc(top.c)} <span style="color:var(--muted)">(${top.y})</span></div>
+      ${qaBlock(best)}
+    </div>
+    <div class="toolbar">
+      <div class="filters" role="group" aria-label="Show">
+        ${[['all','All'],['agree','Adopted or relied on'],['other','Other treatment'],['unknown','No label']].map(([k, l]) => `<button data-f="${k}" aria-pressed="${exFilter === k}">${l} (${count(k)})</button>`).join('')}
+      </div>
+      <label class="small">Sort <select id="ex-sort"><option value="match">Most similar</option><option value="old">Oldest first</option><option value="new">Newest first</option></select></label>
+    </div>
+    <div id="ex-list"></div>
+    <button class="btn ghost showall" id="ex-more">Show all</button>`;
+  wireMore(P.querySelector('.spot'));
+  $('#ex-sort').value = exSort;
+  $('#ex-sort').addEventListener('change', e => { exSort = e.target.value; draw(); });
+  P.querySelectorAll('[data-f]').forEach(b => b.addEventListener('click', () => {
+    exFilter = b.dataset.f; exAll = false;
+    P.querySelectorAll('[data-f]').forEach(x => x.setAttribute('aria-pressed', x === b)); draw();
+  }));
+  $('#ex-more').addEventListener('click', () => { exAll = true; draw(); });
+  draw();
+}
+let speaking = false;
+function narrate(h, btn){
+  const d = h.d, t = h.t;
+  try {
+    const s = window.speechSynthesis; if (!s) return;
+    if (speaking){ s.cancel(); speaking = false; btn.textContent = 'Play the story'; return; }
+    const u = new SpeechSynthesisUtterance(`${d.y}. ${title(d.a, d.y)} dissents in ${d.c}. ${t.citing_year - d.y} years later, ${t.source === 'human' ? 'our label says' : 'the A I label says'} the majority in ${t.citing_name} ${LABELS[t.label].say}.`);
+    u.rate = .95; u.onend = u.onerror = () => { speaking = false; btn.textContent = 'Play the story'; };
+    speaking = true; btn.textContent = 'Stop'; s.cancel(); s.speak(u);
+  } catch(e){}
+}
+
+function renderWin(c){
+  const P = $('#p-win'), total = c.hits.length;
+  const rows = [...Object.keys(LABELS).map(l => [LABELS[l], c.hits.filter(h => h.t.status === 'treated' && h.t.label === l).length]),
+                ...Object.keys(STATUS).map(k => [STATUS[k], c.hits.filter(h => h.t.status === k).length])];
+  const agree = c.hits.filter(h => groupOf(h.t) === 'agree').sort((a, b) => rank(b.t.label) - rank(a.t.label));
+  P.innerHTML = `<div class="ww">
+    <div class="verdict">
+      <p class="headline">Of the ${total} most similar dissents, <b>${agree.length}</b> ${agree.length === 1 ? 'was' : 'were'} labeled adopted or relied on by a later majority.</p>
+      <div class="tally">${rows.filter(([l, n]) => n || l.cls === 'back').map(([l, n]) =>
+        `<div class="r"><span><span class="pill ${l.cls}" style="white-space:normal">${l.txt}</span></span><span class="bar"><i class="${l.cls}" style="width:${total ? n / total * 100 : 0}%"></i></span><span class="n">${n}</span></div>`).join('')}</div>
+      <p class="small">Each dissent is counted once, by its strongest label. This shows what happened to past dissents. It doesn’t predict your case.</p>
+    </div>
+    ${agree.length ? `<div class="comebacks">${agree.slice(0, 6).map(h =>
+      `<div class="cb"><div class="who">${esc(title(h.d.a, h.d.y))}</div><div class="case">${esc(h.d.c)} (${h.d.y})</div>
+        <div class="arrow"><b>${LABELS[h.t.label].txt}</b> ${h.t.citing_year - h.d.y} years later in ${esc(h.t.citing_name)} (${h.t.citing_year})<br><span class="by" style="margin:0">${madeBy(h.t)}</span></div></div>`).join('')}</div>` : ''}
+    <details class="how"><summary>What the labels mean</summary><ul>
+      <li><b>Adopted:</b> made the dissent’s position the law and said the old majority was wrong on that point.</li>
+      <li><b>Relied on:</b> used the dissent’s reasoning as one of its own reasons, without saying the old majority was wrong.</li>
+      <li><b>Favorable:</b> agreed with or praised it, but its own reasoning didn’t depend on it.</li>
+      <li><b>Only cited:</b> mentioned it without judging it. This is not agreement.</li>
+      <li><b>Rejected:</b> mentioned it in order to disagree.</li>
+      <li>An AI label is shown only if its quote was found in the later opinion. That doesn’t prove the label is right.</li>
+      <li>Newer dissents have had less time for a later majority to mention them.</li>
+    </ul></details>
+  </div>`;
+}
+function renderTime(c){
+  const P = $('#p-time');
+  const rows = c.hits.slice().sort((a, b) => a.d.y - b.d.y);
+  const minY = Math.min(1955, ...rows.map(h => h.d.y)), maxY = c.year;
+  P.innerHTML = `<div class="tmhead"><div class="tmyear" id="tmy">${maxY}</div>
+      <div class="small" id="tmc" style="padding-bottom:10px"></div>
+      <button class="btn ghost" id="tmplay">Play</button></div>
+    <input type="range" id="tmr" min="${minY}" max="${maxY}" value="${maxY}" aria-label="Year">
+    <svg class="chart" id="tms" viewBox="0 0 680 ${40 + rows.length * 26}" role="img" aria-label="Each similar dissent, and the later majorities that mentioned it"></svg>
+    <p class="small">Each line starts when a dissent was written. Dots are later majorities with a label: <b>gold</b> = adopted or relied on, <b>red</b> = rejected, <b>gray</b> = favorable or only cited. This slider only changes this chart. To change the search, the answer and every tab, use “Known through” at the top.</p>`;
+  const draw = yr => {
+    const W = 680, L = 230, R = 16, x = y => L + (y - minY) / (maxY - minY) * (W - L - R);
+    let s = '';
+    for (let y = Math.ceil(minY / 10) * 10; y <= maxY; y += 10) s += `<line x1="${x(y)}" x2="${x(y)}" y1="14" y2="${26 + rows.length * 26}" stroke="var(--line)"/><text x="${x(y)}" y="${38 + rows.length * 26}" font-size="11" text-anchor="middle" fill="var(--muted)">${y}</text>`;
+    s += `<line x1="${x(yr)}" x2="${x(yr)}" y1="8" y2="${26 + rows.length * 26}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
+    let lit = 0;
+    rows.forEach((h, i) => {
+      const d = h.d, cy = 26 + i * 26;
+      const nm = d.c.length > 26 ? d.c.slice(0, 25) + '…' : d.c;
+      const shown = d.y <= yr;
+      const seen = h.t.evidence.filter(e => e.citing_year <= yr), won = seen.some(e => AGREE.includes(e.label)); if (won) lit++;
+      s += `<text x="${L - 10}" y="${cy + 4}" font-size="12" text-anchor="end" fill="${shown ? 'var(--text)' : 'var(--muted)'}" opacity="${shown ? 1 : .45}">${esc(nm)} (${d.y})</text>`;
+      if (!shown) return;
+      s += `<line x1="${x(d.y)}" x2="${x(yr)}" y1="${cy}" y2="${cy}" stroke="${won ? 'var(--gold)' : 'var(--line)'}" stroke-width="2" ${won ? '' : 'stroke-dasharray="4 4"'}/>`;
+      s += `<circle cx="${x(d.y)}" cy="${cy}" r="4" fill="var(--dot)"/>`;
+      seen.forEach(e => {
+        const col = AGREE.includes(e.label) ? 'var(--gold)' : e.label === 'cited_to_reject' ? 'var(--bad)' : 'var(--muted)';
+        s += `<circle cx="${x(e.citing_year)}" cy="${cy}" r="6" fill="${col}" stroke="var(--ink)" stroke-width="1"><title>${LABELS[e.label].txt}: ${esc(e.citing_name)} (${e.citing_year}, ${madeBy(e)})</title></circle>`;
+      });
+    });
+    if (!$('#tms')) return;                              // a new question replaced this chart
+    $('#tms').innerHTML = s;
+    $('#tmy').textContent = yr;
+    $('#tmc').textContent = `${lit} of ${rows.filter(h => h.d.y <= yr).length} written by ${yr} had been adopted or relied on`;
+  };
+  $('#tmr').addEventListener('input', e => draw(+e.target.value));
+  let timer = null;
+  $('#tmplay').addEventListener('click', e => {
+    const r = $('#tmr'), chart = $('#tms');
+    if (timer){ clearInterval(timer); timer = null; e.currentTarget.textContent = 'Play'; return; }
+    if (+r.value >= maxY) r.value = minY;
+    e.currentTarget.textContent = 'Pause';
+    timer = setInterval(() => { if ($('#tms') !== chart){ clearInterval(timer); return; } if (+r.value >= maxY){ clearInterval(timer); timer = null; $('#tmplay').textContent = 'Play'; return; } r.value = +r.value + 1; draw(+r.value); }, 220);
+  });
+  draw(maxY);
+}
+
+/* ---------- inputs ---------- */
+for (let y = LAST; y >= 1960; y--) $('#asof').add(new Option(y, y));
+$('#asof').addEventListener('change', () => { if (!$('#work').hidden && current) ask(current.text); });   // ask again with the new year
+function setSend(){ $('#asof').disabled = running; $('#send1').disabled = running || !$('#q1').value.trim(); $('#send2').disabled = running || !$('#q2').value.trim(); }
+['#q1', '#q2'].forEach(id => {
+  const t = $(id);
+  t.addEventListener('input', () => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, 200) + 'px'; setSend(); });
+  t.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey){ e.preventDefault(); t.form.requestSubmit(); } });
+});
+$('#form1').addEventListener('submit', e => { e.preventDefault(); ask($('#q1').value); });
+$('#form2').addEventListener('submit', e => { e.preventDefault(); ask($('#q2').value); });
+$('#chips').querySelectorAll('.chip').forEach(b => b.addEventListener('click', () => { $('#q1').value = b.textContent; setSend(); ask(b.textContent); }));
+$('#home').addEventListener('click', e => { e.preventDefault(); if (running) return; current = null; $('#msgs').innerHTML = ''; $('#results').innerHTML = ''; $('#work').hidden = true; $('#landing').hidden = false; $('#q1').value = ''; setSend(); });
+</script>
+</body>
+</html>
