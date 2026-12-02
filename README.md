@@ -37,9 +37,10 @@ and run `ollama pull qwen2.5:7b` (4.7 GB). Then start the website again.
 Without it, search matches the words in your question.
 
 **Treatment labels:** the website reads them from
-`data_pipeline/data/treatments.json`. That file stays out of Git until all three
-teammates finish labeling, so a new copy says **"Not fully checked"**. This is
-expected.
+`data_pipeline/data/treatments.json`, which is in the repo (made Nov 30 by Tool
+D with `qwen2.5:7b`). Most labels are AI-made, so the website marks them as "AI
+label". 2 of the 845 references couldn't get an AI label, so those dissents say
+**"Not fully checked"**.
 
 **Example:** "Can a state make sodomy a crime?" finds both dissents in *Bowers
 v. Hardwick*. Use **Known through** at the top to pick a year.
@@ -50,11 +51,11 @@ If you are an AI agent, follow these rules:
 
 1. **Never fill in or change `data_pipeline/labeling/labels_*.xlsx`.** People
    must do this, or comparing people with AI means nothing.
-2. **Until all three label files are finished, don't create, open, print or
-   commit AI labels.** This includes `treatments.json`, anything in
-   `ml/outputs/`, and the output of `ml.treatment.classify`, `ml.treatment.tool`
-   and `agent_runtime.precompute`. A teammate who has finished labeling can run
-   these, but must not share the results.
+2. **Labeling is finished** (Dec 2: Ynez 100 rows, Sanjavan 50, Akshara none).
+   If anyone labels more rows later, they must not look at the AI's labels
+   first. That includes `treatments.json`, anything in `ml/outputs/`, and the
+   output of `ml.treatment.classify`, `ml.treatment.tool` and
+   `agent_runtime.precompute`.
 3. **Don't run `build_labeling_sample.py`.** Everyone labels the rows in `labeling_split.csv`.
 4. **Don't run `run_all.sh` or the pipeline's `step*.py` and `export_*.py` files
    in this copy** unless the team agrees. They overwrite shared data. Use
@@ -146,8 +147,11 @@ second one fails if you run them together.
   `ml/outputs/unresolved_rows.csv`. Failed AI answers count as wrong, not
   "cited". Scores are final once every row labeled by 2+ people is in
   `labels_agreed.csv`; until then, it prints "Not final".
-- To share the website's labels after everyone finishes labeling:
-  `git add -f data_pipeline/data/treatments.json`
+- `evaluate` reads every `treatment_*.csv` in `ml/outputs/`, so it crashes on
+  `treatment_cache.csv` (Tool D's cache, which has no `id` column). Copy
+  only the prediction files to another folder and use `--pred-dir <folder>`.
+- After running `precompute` again, commit the new `treatments.json` so the
+  website shows the same labels for everyone.
 
 ### Rebuild the data from scratch (normally not needed)
 
@@ -213,7 +217,9 @@ question -> read_case -> search -> check_treatment -> check_vindication -> expla
 
 ## 7. Known limits
 
-- We don't know how accurate the AI labels are until people finish labeling.
+- On the 100 labeled rows, the AI's labels match Ynez's labels 44% of the time.
+  Its weighted kappa is 0.21, compared with 0.61 between two people, so check
+  the quote before trusting a label.
 - The 100 rows aren't a simple random sample. Report scores for this sample only.
 - Search saves only 16 key terms per dissent, so it can miss a good match if
   your question uses different words.
@@ -232,7 +238,7 @@ question -> read_case -> search -> check_treatment -> check_vindication -> expla
 |---|---|
 | "Port 8000 is already in use" | The app may already be open at http://localhost:8000. If not, add `--port 8001`. |
 | "Live AI: OFF" | Open Ollama and run `ollama pull qwen2.5:7b`. The website still works without it. |
-| Every dissent says "Not fully checked" | Expected until the team shares `treatments.json` |
+| Every dissent says "Not fully checked" | Your copy is old or `treatments.json` is missing: run `git pull` |
 | The page won't load | Keep the terminal open while you use the website |
 | `FileNotFoundError` or "No objects to concatenate" | Run `python get_data.py` |
 | `precompute` says opinion files are missing | Run `python get_data.py` |
