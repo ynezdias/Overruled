@@ -116,6 +116,8 @@ into `data_pipeline/data/`, then run it again to unzip them.
 | Train and score vote prediction (extension) | `python -m ml.votes.train` | Steps 1-3 |
 | Predict votes in one case (extension) | `python -m ml.votes.tool 2017_17-586` | Steps 1-3 |
 | Score BM25, TF-IDF and dense search (dense only with `sentence-transformers`) | `python -m ml.retrieval.evaluate` | Steps 1-3 |
+| Time-machine backtest: predict which dissents a majority cites in the next 10 years, using only earlier data (about 1.5 min) | `python -m experiments.time_machine.backtest` | Steps 1-3 |
+| Test that the backtest never sees the future | `python -m pytest experiments/time_machine -q` | Steps 1-3 |
 | Check how often people agree | `python data_pipeline/labeling/agreement.py` | Steps 1-2 and **3 finished label files** |
 
 Run the two test commands **separately**. The first one uses made-up data, so the
@@ -206,6 +208,7 @@ question -> read_case -> search -> check_treatment -> check_vindication -> expla
 | `ml/` | Tool B (votes), Tool D (treatment) and search scores ([details](ml/README.md)) |
 | `agent_runtime/` | Connects Tool D to the app, with tests ([details](agent_runtime/README.md)) |
 | `annotation/` | Labeling rules |
+| `experiments/time_machine/` | The time-machine backtest, its leak tests and saved results |
 
 **Optional settings (environment variables):** `OLLAMA_MODEL` (default
 `qwen2.5:7b`), `OLLAMA_URL` (default `http://localhost:11434`) and
