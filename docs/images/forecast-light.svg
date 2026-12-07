@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 318" width="760" height="318" role="img" aria-labelledby="t d" font-family="-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif">
+<title id="t">Forecasting which dissents a later majority will cite</title>
+<desc id="d">Mean PR-AUC over four cutoff years. History + text (ours): 0.121; History only (ours): 0.114; Already cited before: 0.092; Newest first: 0.041; Random order: 0.017.</desc>
+<rect x=".5" y=".5" width="759" height="317" rx="10" fill="#FBF9F3" stroke="#D8D1BE"/>
+<text x="24" y="36" font-size="17" font-weight="600" fill="#14213D">Which dissents will a majority cite in the next 10 years?</text>
+<text x="24" y="59" font-size="13" fill="#4F5B6E">PR-AUC, higher is better. Mean of cutoffs 1990, 1995, 2000 and 2005, using only earlier data.</text>
+<text x="194" y="107" font-size="14" text-anchor="end" fill="#14213D" font-weight="600">History + text (ours)</text>
+<path d="M206 92h405.2a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-405.2z" fill="#B8862B"/>
+<text x="623.2" y="107" font-size="14" fill="#14213D" font-weight="600">0.121</text>
+<text x="194" y="145" font-size="14" text-anchor="end" fill="#14213D">History only (ours)</text>
+<path d="M206 130h380.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-380.7z" fill="#A9B1BF"/>
+<text x="598.7" y="145" font-size="14" fill="#14213D">0.114</text>
+<text x="194" y="183" font-size="14" text-anchor="end" fill="#14213D">Already cited before</text>
+<path d="M206 168h307.5a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-307.5z" fill="#A9B1BF"/>
+<text x="525.5" y="183" font-size="14" fill="#14213D">0.092</text>
+<text x="194" y="221" font-size="14" text-anchor="end" fill="#14213D">Newest first</text>
+<path d="M206 206h135.7a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-135.7z" fill="#A9B1BF"/>
+<text x="353.7" y="221" font-size="14" fill="#14213D">0.041</text>
+<text x="194" y="259" font-size="14" text-anchor="end" fill="#14213D">Random order</text>
+<path d="M206 244h53.5a4 4 0 0 1 4 4v12a4 4 0 0 1 -4 4h-53.5z" fill="#A9B1BF"/>
+<text x="271.5" y="259" font-size="14" fill="#14213D">0.017</text>
+<path d="M206 84V272" stroke="#D8D1BE"/>
+<text x="24" y="300" font-size="12" fill="#4F5B6E">About 1.9% of all dissents were cited in that window, compared with about 1 in 5 of our best model's top 50 picks.</text></svg>

@@ -3,7 +3,7 @@
 Owner: Ynez. Vote prediction (Tool B), treatment classification and the vindication
 score (Tool D), and the evaluation of retrieval.
 
-**For setup, data and which commands are safe before labeling is done, see the [main README](../README.md).**
+**For setup, data and the rules for AI coding agents, see the [main README](../README.md).**
 
 Everything reads the shared data (get the big files with `python get_data.py`; in `data_pipeline/data/`;
 set `OVERRULED_DATA` to use another folder). Outputs go to `ml/outputs/` (not in git).
@@ -51,7 +51,9 @@ dissent_influence("cap_...#1", as_of="2010-01-01").to_dict()
 ```
 Both return plain dicts via `.to_dict()`; shapes are in `schemas.py`.
 
-## Results (first run, 19 Nov 2026)
+## Results
+
+Vote, BM25 and TF-IDF scores were re-run on the shared `data-v1` files on 7 Dec 2026. The dense search score is from 19 Nov.
 
 ### Vote prediction (Tool B): test terms 2016-2019, 2,154 votes
 | Method | Vote accuracy | Precision | Recall | F1 | Macro F1 | Case accuracy |
@@ -74,26 +76,36 @@ Not yet included: Martin-Quinn scores, issue area.
 
 The small general-purpose embedding model, which reads only the first 2,000 characters, loses to keyword search on legal text.
 To try next: a legal-domain embedding model, and chunking whole opinions.
-The RAG and agent rows will use the same harness once the agent loop is in place.
+We didn't complete the planned comparison with standard RAG.
 
 ### Treatment classification: 100-row labeling sample
-**Not scored yet: the human labels aren't in.** Label distribution so far:
+The answer key is Ynez's labels, the only file that covers all 100 rows. Tool D is scored
+on its saved labels in `data_pipeline/data/treatments.json`. A failed answer counts as wrong.
 
-| Classifier | cited | cited_to_reject | favorable | relied_on | adopted | failed |
-|---|---|---|---|---|---|---|
-| Keyword | 93 | 0 | 1 | 1 | 5 | 0 |
-| LLM (qwen2.5:7b, wide context) | 38 | 19 | 0 | 38 | 4 | 1 |
+| Classifier | Accuracy | Macro F1 | Weighted kappa |
+|---|---|---|---|
+| Always `relied_on` | 0.37 | 0.09 | n/a |
+| Keyword | 0.30 | 0.08 | 0.01 |
+| **Tool D (qwen2.5:7b, wide context)** | **0.44** | **0.30** | **0.21** |
+| Two people, 50 shared rows | 0.72 (agreement) | n/a | 0.72 |
 
-- LLM quote found in the passage: 92%.
-- Known adoptions in the sample: the LLM labels all 5 as relied_on or adopted (Dixon←Grady and Lawrence←Bowers as adopted). The keyword baseline labels all 5 as plain cited.
+Cohen's kappa between the two people is 0.61. Weighted kappa leaves out `not_about_this_dissent`, which has no rank.
+
+| Tool D on other row sets | Rows | Accuracy | Macro F1 |
+|---|---|---|---|
+| Without the 5 hand-picked pairs | 95 | 0.43 | 0.24 |
+| Without the 14 rows the two people disagree on | 86 | 0.48 | 0.30 |
+
+- The most common mistake is confusing `relied_on` and `cited` (25 of 100 rows).
+- It found 2 of the 7 `adopted` rows, and both are hand-picked pairs.
 - Context matters. With the pipeline's ~700-character window, Lawrence←Bowers was labeled `cited_to_reject`. The decisive sentence ("should have been controlling") comes after the window ends. The classifier now reads ~2,700 characters from the full opinion.
-- `relied_on` may be over-used (38%); check this once human labels exist.
+- `python -m ml.treatment.evaluate` gives slightly different numbers. It scores the output of `ml.treatment.classify` (a separate run), and leaves out the 14 ties until `labels_agreed.csv` exists.
 
 ### Tool D example: Stevens's dissent in Bowers v. Hardwick (1986)
 `dissent_influence` returns `adopted` by Lawrence v. Texas (2003), with the quote "Bowers v. Hardwick should be and now is overruled".
 That gives a vindication score of 1.0, 17 years later.
 
 ## Notes
-- Runtime: the LLM takes ~45 s per row on a CPU laptop with 7 GB RAM. Labeling all ~640 references needs a GPU (e.g. Colab).
+- Runtime: the LLM takes ~45 s per row on a CPU laptop with 7 GB RAM. Labeling all 845 references that way takes about 10 hours.
 - `run_remaining.sh` runs the slow jobs one at a time, so the 7B model has enough RAM.
 - On Windows, run the pipeline with `.venv/Scripts/python.exe` instead of `.venv/bin/python`.

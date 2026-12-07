@@ -1,24 +1,136 @@
-# Overruled, Eventually
+<div align="center">
 
-An AI agent that finds past U.S. Supreme Court dissents like your question, and
-shows how later majorities treated them: **adopted, relied on, favorable, only
-cited or rejected**. It shows the later case, a quote when there is one, and
-whether AI or people chose the label. It doesn't predict how a case will end.
+# ⚖️ Overruled, Eventually
 
-CS 541 (Artificial Intelligence), Stevens Institute of Technology, Fall 2026.
+**A dissent loses its case. Sometimes it wins the argument years later.**
 
-**Contents:** [Run the website](#1-run-the-website) |
-[Before using an AI coding agent](#2-before-using-an-ai-coding-agent) |
-[Full setup](#3-full-setup) | [All commands](#4-all-commands) |
-[Labeling](#5-labeling) | [How it works](#6-how-it-works) |
-[Known limits](#7-known-limits) | [Troubleshooting](#8-troubleshooting) |
-[Team](#9-team)
+An AI agent that finds U.S. Supreme Court dissents like your question<br>
+and shows how later majorities treated them.
+
+![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-14213D?logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/Agent-LangGraph-14213D)
+![FastAPI](https://img.shields.io/badge/Server-FastAPI-14213D?logo=fastapi&logoColor=white)
+![Qwen2.5 7B on Ollama](https://img.shields.io/badge/Local%20AI-Qwen2.5%207B%20on%20Ollama-14213D)
+![6,366 dissents, 1955-2020](https://img.shields.io/badge/Data-6%2C366%20dissents%2C%201955--2020-B8862B)
+
+[Run it](#1-run-the-website) · [How it works](#how-it-works) · [Results](#results) · [Known limits](#7-known-limits) · [Team](#9-team)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/results-dark.png">
+  <img src="docs/images/results-light.png" width="860" alt="The website answering 'Can a jury hear victim impact statements?'. It lists similar dissents and shows that Payne v. Tennessee (1991) adopted Justice White's dissent in Booth v. Maryland (1987).">
+</picture>
+
+</div>
+
+## Why this project
+
+In *Booth v. Maryland* (1987), the Court barred victim impact statements in
+death penalty sentencing, and Justice White dissented. Four years later, *Payne
+v. Tennessee* said the *Booth* Court was wrong.
+
+Finding comebacks like this by hand is slow, and counting citations is
+misleading, because a later Court may cite a dissent only to reject it. So we
+ask one question about every later reference: **how did the later majority treat
+the dissent?**
+
+| Label | The later majority... |
+|---|---|
+| 🏛️ **Adopted** | uses the dissent's position and says the old majority was wrong on that point |
+| 🧱 **Relied on** | uses the dissent's reasoning, without saying the old majority was wrong |
+| 👍 **Favorable** | praises it, but doesn't depend on it |
+| 📎 **Cited** | mentions it without judging it |
+| ❌ **Cited to reject** | mentions it to disagree |
+| 🚫 **Not about this dissent** | isn't referring to it (a false match) |
+
+The full definitions are in the [labeling rules](annotation/labeling_rules.md).
+
+## What you can do
+
+- **🔎 Ask in plain words.** "Can a state make sodomy a crime?" finds both
+  dissents in *Bowers v. Hardwick*.
+- **📜 See what happened next.** Each AI label comes with the later case and a
+  quote found in that opinion.
+- **🕰️ Use the time machine.** Pick a "Known through" year to hide every later
+  dissent, citation and label.
+
+It doesn't predict how a case will end.
+
+## How it works
+
+```mermaid
+flowchart LR
+    Q([Your question]) --> A["<b>read_case</b><br/>AI picks legal<br/>search terms"]
+    A --> B["<b>search</b><br/>20 most similar<br/>dissents"]
+    B --> C["<b>check_treatment</b><br/>adds saved<br/>Tool D labels"]
+    C --> D["<b>check_vindication</b><br/>counts formal<br/>citations"]
+    D --> E["<b>explain</b><br/>AI rewords<br/>quotes only"]
+    E --> W([Website])
+    T[("<b>Tool D</b><br/>AI labels for 845<br/>later references")] -.-> C
+    Y{{"🕰️ Known through year"}} -.-> B & C & D
+```
+
+- **Tool D** reads later majority opinions and labels how they treat a dissent.
+  It runs ahead of time. The website shows an AI label only if its quote was
+  found in the opinion. That doesn't prove the label is right.
+- **Code, not AI, writes the results.** The AI that rewords quotes can't change a
+  label, a count or a case name.
+- **The date filter** covers search, the answer and every tab. Picking 2002 hides
+  everything after 2002. The API's `as_of` date works by year: it hides that
+  whole year and everything after it.
+
+## Results
+
+### Forecasting with the time machine
+
+Using only what was known at a cutoff year, can a model pick the dissents a later
+majority will cite in the next 10 years?
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/forecast-dark.svg">
+  <img src="docs/images/forecast-light.svg" width="760" alt="Mean PR-AUC: history + text 0.121, history only 0.114, already cited before 0.092, newest first 0.041, random order 0.017.">
+</picture>
+
+Our best model beats the simple rule "already cited before" at all four cutoffs,
+but the 95% interval for the difference just includes zero (-0.002 to 0.062). A
+citation here can be a rejection, so this forecasts attention, not agreement.
+Details: [`experiments/time_machine/`](experiments/time_machine/README.md).
+
+### Labeling how a dissent was treated
+
+| On our 100-row sample | Accuracy | Macro-F1 | Weighted kappa |
+|---|:---:|:---:|:---:|
+| Always "relied on" | 37% | 0.09 | n/a |
+| Keyword rules | 30% | 0.08 | 0.01 |
+| **Tool D (Qwen2.5 7B)** | **44%** | **0.30** | **0.21** |
+| *Two team members (50 shared rows)* | *72% agreement* | n/a | *0.72* |
+
+Tool D beats both baselines but is **not reliable yet**. It found only 2 of the 7
+adopted dissents, and both were famous pairs we picked by hand. Between the two
+team members, plain Cohen's kappa is 0.61. The answer key is Ynez's labels, the
+only file that covers all 100 rows.
+
+### Extensions
+
+| Task | Best method | Score | Compared with |
+|---|---|:---:|---|
+| Predict each justice's vote (2,154 votes, 2016-2019 terms) | Gradient boosting | **68.9%** accuracy | 61.4% for always choosing the petitioner |
+| Find the precedents a case cites (234 cases) | BM25 | **0.255** nDCG@10 | 0.200 for TF-IDF, 0.128 for dense embeddings |
+
+Full tables: [`ml/README.md`](ml/README.md).
+
+---
+
+**Guide:** [1. Run the website](#1-run-the-website) ·
+[2. Before using an AI coding agent](#2-before-using-an-ai-coding-agent) ·
+[3. Full setup](#3-full-setup) · [4. All commands](#4-all-commands) ·
+[5. Labeling](#5-labeling) · [6. Project layout](#6-project-layout) ·
+[7. Known limits](#7-known-limits) · [8. Troubleshooting](#8-troubleshooting) ·
+[9. Team](#9-team)
 
 ## 1. Run the website
 
 You need [Python 3.10 or newer](https://www.python.org/downloads/) and
-[Git](https://git-scm.com/downloads). While this repo is private, you also need
-access to it.
+[Git](https://git-scm.com/downloads).
 
 ```
 git clone https://github.com/ynezdias/Overruled.git
@@ -42,8 +154,9 @@ D with `qwen2.5:7b`). Most labels are AI-made, so the website marks them as "AI
 label". 2 of the 845 references couldn't get an AI label, so those dissents say
 **"Not fully checked"**.
 
-**Example:** "Can a state make sodomy a crime?" finds both dissents in *Bowers
-v. Hardwick*. Use **Known through** at the top to pick a year.
+**Demo without the server (optional):** `demo_website/` runs entirely in the
+browser, with no AI model. Run `python -m http.server 8080 -d demo_website`
+(Windows: `py`, Mac or Linux: `python3`) and open http://localhost:8080.
 
 ## 2. Before using an AI coding agent
 
@@ -97,10 +210,9 @@ python -m pip install -r data_pipeline/agent/requirements.txt -r ml/requirements
 ```
 python get_data.py
 ```
-While the repo is private, this needs the [GitHub CLI](https://cli.github.com)
-and `gh auth login`. Or download the files from the
+If the download fails, get the files from the
 [`data-v1` Release](https://github.com/ynezdias/Overruled/releases/tag/data-v1)
-into `data_pipeline/data/`, then run it again to unzip them.
+and put them in `data_pipeline/data/`. Then run it again to unzip them.
 
 **Step 4. For Tool D's AI labels:** install and open Ollama, then run
 `ollama pull qwen2.5:7b`.
@@ -111,19 +223,21 @@ into `data_pipeline/data/`, then run it again to unzip them.
 |---|---|---|
 | Start the website | `python start_app.py` | Section 1 |
 | Test the agent, server and date filter | `python -m pytest agent_runtime/tests -q` | Steps 1-2 |
-| Test the vote model's date rules | `python -m pytest ml/tests -q` | Steps 1-3 |
+| Test the vote model's date rules and the label scoring | `python -m pytest ml/tests -q` | Steps 1-3 |
 | Ask the agent in the terminal | `cd data_pipeline/agent`, then `python graph.py "your question"`, then `cd ../..` | Steps 1-2 (Ollama optional) |
 | Train and score vote prediction (extension) | `python -m ml.votes.train` | Steps 1-3 |
 | Predict votes in one case (extension) | `python -m ml.votes.tool 2017_17-586` | Steps 1-3 |
 | Score BM25, TF-IDF and dense search (dense only with `sentence-transformers`) | `python -m ml.retrieval.evaluate` | Steps 1-3 |
 | Time-machine backtest: predict which dissents a majority cites in the next 10 years, using only earlier data (about 1.5 min) | `python -m experiments.time_machine.backtest` | Steps 1-3 |
 | Test that the backtest never sees the future | `python -m pytest experiments/time_machine -q` | Steps 1-3 |
-| Check how often people agree | `python data_pipeline/labeling/agreement.py` | Steps 1-2 and **3 finished label files** |
 
-Run the two test commands **separately**. The first one uses made-up data, so the
-second one fails if you run them together.
+Run the test commands **separately**. The agent tests use made-up data, so the
+others can fail if you run them together.
 
-### Only after all three label files are finished
+<details>
+<summary><b>Tool D: make and score the treatment labels</b></summary>
+
+If you still plan to label rows by hand, don't run these first (see section 2).
 
 | What you want | Command | Needs |
 |---|---|---|
@@ -148,14 +262,20 @@ second one fails if you run them together.
   It never breaks ties: tied rows are left out and listed in
   `ml/outputs/unresolved_rows.csv`. Failed AI answers count as wrong, not
   "cited". Scores are final once every row labeled by 2+ people is in
-  `labels_agreed.csv`; until then, it prints "Not final".
+  `labels_agreed.csv`; until then, it prints "Not final". We don't have that file
+  yet, so `evaluate` scores 86 rows and leaves out 14 ties. The results table
+  above uses Ynez's labels for all 100 rows instead, with the labels in
+  `treatments.json`.
 - `evaluate` reads every `treatment_*.csv` in `ml/outputs/`, so it crashes on
   `treatment_cache.csv` (Tool D's cache, which has no `id` column). Copy
   only the prediction files to another folder and use `--pred-dir <folder>`.
 - After running `precompute` again, commit the new `treatments.json` so the
   website shows the same labels for everyone.
 
-### Rebuild the data from scratch (normally not needed)
+</details>
+
+<details>
+<summary><b>Rebuild the data from scratch (normally not needed)</b></summary>
 
 Use a **separate copy** of the repo, because this overwrites shared data. It
 needs Mac, Linux or WSL and takes about an hour or more. Don't set
@@ -168,36 +288,26 @@ It worked if it ends with `ALL DONE`. This creates new files and doesn't replace
 the `data-v1` Release. A new build may not match the shared files exactly, so
 don't mix the two.
 
+</details>
+
 ## 5. Labeling
 
-1. Read [annotation/labeling_rules.md](annotation/labeling_rules.md). Don't
-   start until everyone agrees on the rules.
-2. Fill in your 50 rows (listed in `data_pipeline/labeling/labeling_split.csv`) in
-   your own file, `data_pipeline/labeling/labels_<name>.xlsx`. Leave the other rows blank.
-   25 rows are shared by all three of us to measure agreement; the other 25 are yours alone.
-   Don't use AI, open the app with real labels, or look at anyone else's answers.
-3. When all three files are finished, run the agreement check. Until then it
-   lists each file's blank or invalid rows and prints no kappa. Add `--partial`
-   for a preliminary look at rows labeled so far (don't report those numbers).
-4. Discuss the disagreements. Keep everyone's original files, and save the
-   agreed labels in a separate file.
+Labeling is finished. The sample has 100 later references: 60 formal citations
+and 40 plain-text mentions, including 5 well-known pairs picked by hand.
 
-## 6. How it works
+- **Plan:** three people, 50 rows each, with 25 rows shared by all.
+- **What happened:** Ynez labeled all 100 rows and Sanjavan labeled 50, so
+  agreement is measured on those 50.
+- **Rules:** [annotation/labeling_rules.md](annotation/labeling_rules.md),
+  including the test for "relied on" versus "adopted".
+- **Files:** `data_pipeline/labeling/labels_<name>.xlsx`. Keep the originals
+  unchanged. If we settle the 14 disagreements, the agreed labels go in a
+  separate file, `labels_agreed.csv`.
 
-```
-question -> read_case -> search -> check_treatment -> check_vindication -> explain -> website
-            (AI)         (data)    (saved Tool D      (citation counts)    (AI rewords
-                                    labels)                                 quotes only)
-```
+`agreement.py` still expects three finished files, so it stops without printing
+the two-person scores above.
 
-- **Tool D** reads later majority opinions and labels how they treat a dissent.
-  It runs ahead of time. The website shows an AI label only if its quote was
-  found in the opinion. That doesn't prove the label is right.
-- Code, not AI, writes the treatment results, so the AI that rewords quotes
-  can't change a label.
-- **Date filter:** picking 2002 hides later dissents, citations and labels in
-  search, the answer and every tab. The API's `as_of` date works by year: it
-  hides that whole year and everything after it.
+## 6. Project layout
 
 | Folder or file | What's in it |
 |---|---|
@@ -208,7 +318,9 @@ question -> read_case -> search -> check_treatment -> check_vindication -> expla
 | `ml/` | Tool B (votes), Tool D (treatment) and search scores ([details](ml/README.md)) |
 | `agent_runtime/` | Connects Tool D to the app, with tests ([details](agent_runtime/README.md)) |
 | `annotation/` | Labeling rules |
-| `experiments/time_machine/` | The time-machine backtest, its leak tests and saved results |
+| `demo_website/` | The demo that runs in a browser, with no server or AI model |
+| `experiments/time_machine/` | The time-machine backtest, its leak tests and saved results ([details](experiments/time_machine/README.md)) |
+| `docs/images/` | Pictures for this README |
 
 **Optional settings (environment variables):** `OLLAMA_MODEL` (default
 `qwen2.5:7b`), `OLLAMA_URL` (default `http://localhost:11434`) and
@@ -220,10 +332,13 @@ question -> read_case -> search -> check_treatment -> check_vindication -> expla
 
 ## 7. Known limits
 
-- On the 100 labeled rows, the AI's labels match Ynez's labels 44% of the time.
-  Its weighted kappa is 0.21, compared with 0.61 between two people, so check
-  the quote before trusting a label.
+- Tool D's labels are often wrong: they match Ynez's on 44% of the 100 rows.
+  Check the quote before trusting a label.
 - The 100 rows aren't a simple random sample. Report scores for this sample only.
+  Agreement rests on two people and 50 rows, and one of them saw a few AI labels
+  while testing the classifier, before labeling.
+- The forecast counts formal citations only. It misses references such as
+  *Lawrence v. Texas* on *Bowers*, and it includes citations that reject a dissent.
 - Search saves only 16 key terms per dissent, so it can miss a good match if
   your question uses different words.
 - The date filter hides later records, but search's word weights use all years,
@@ -232,8 +347,8 @@ question -> read_case -> search -> check_treatment -> check_vindication -> expla
   case's main point, and many older cases don't have one.
 - Opinions cover 1955-2020. Votes and hearings cover 2000-2019.
 - Voting is an extension, and the website doesn't show it. Hearing analysis
-  isn't built as a separate tool, but the vote model uses hearing data. The RAG
-  and agent comparison isn't done yet.
+  isn't built as a separate tool, but the vote model uses hearing data. We
+  didn't complete the planned comparison with standard RAG.
 
 ## 8. Troubleshooting
 
@@ -246,16 +361,20 @@ question -> read_case -> search -> check_treatment -> check_vindication -> expla
 | `FileNotFoundError` or "No objects to concatenate" | Run `python get_data.py` |
 | `precompute` says opinion files are missing | Run `python get_data.py` |
 | `No module named ...` | Activate the environment, then do step 2 in section 3 |
+| `MemoryError` | Close other programs and run one command at a time |
 | `No module named ml` | Run the command from the main project folder |
-| `ml/tests` fails when run with the other tests | Run the two test commands separately |
+| `ml/tests` fails when run with the other tests | Run the test commands separately |
 
 ## 9. Team
 
-| Area | Owner | Folder | Original branch |
-|---|---|---|---|
-| Data, first agent and website | Akshara Gopakumar | `data_pipeline/` | `data-pipeline` |
-| ML, treatment classifier and evaluation | Ynez Dias | `ml/` | `ml-ai` |
-| Integration, Tool D connection, date filter, app and testing | Sanjavan Ghodasara | `agent_runtime/`, plus app changes in `data_pipeline/agent/` | `agent-runtime`, `annotation-rules` |
+CS 541 (Artificial Intelligence), Stevens Institute of Technology, Fall 2026.
 
-Data: Harvard Caselaw Access Project, Cornell ConvoKit and the Supreme Court
-Database.
+| | Area | Folder |
+|---|---|---|
+| **Akshara Gopakumar** | Data, first agent and website, demo website | `data_pipeline/`, `demo_website/` |
+| **Ynez Dias** | ML, treatment classifier and evaluation | `ml/` |
+| **Sanjavan Ghodasara** | Integration, Tool D connection, date filter, app, testing and time-machine backtest | `agent_runtime/`, `experiments/`, plus app changes in `data_pipeline/agent/` |
+
+**Data:** [Harvard Caselaw Access Project](https://case.law),
+[Cornell ConvoKit](https://convokit.cornell.edu) and the
+[Supreme Court Database](http://scdb.la.psu.edu).
