@@ -1,0 +1,32 @@
+{
+ "window": 10,
+ "cutoffs": [
+  1970,
+  1975,
+  1980,
+  1985,
+  1990,
+  1995,
+  2000,
+  2005
+ ],
+ "test_cutoffs": [
+  1990,
+  1995,
+  2000,
+  2005
+ ],
+ "min_gap": 2,
+ "features": [
+  "age",
+  "log_len",
+  "concur_and_dissent",
+  "n_dissents_in_case",
+  "cites_before",
+  "cited_before",
+  "years_since_last_cite",
+  "justice_rate_before",
+  "justice_n_before",
+  "tf-idf of dissent text"
+ ]
+}
