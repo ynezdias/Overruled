@@ -93,7 +93,7 @@ def score(y, s) -> dict:
 
 def models(train: pd.DataFrame, test: pd.DataFrame) -> dict[str, np.ndarray]:
     """Scores for the test rows. Higher = more likely to be cited in the next 10 years."""
-    out = {"random (base rate)": np.random.default_rng(541).random(len(test)),
+    out = {"random ranking": np.random.default_rng(541).random(len(test)),
            "cited before (count)": test["cites_before"].to_numpy() + 1e-6 * -test["age"].to_numpy(),
            "newest first": -test["age"].to_numpy().astype(float)}
     sc = StandardScaler().fit(train[NUMERIC])
